@@ -1,6 +1,15 @@
 import Dexie from 'dexie';
 import type { ArrayTail } from 'type-fest';
-import type { BaseDbEntity } from './base-entity.ts';
+
+/**
+ * Fields that BaseDb adds to every record it stores
+ */
+export interface BaseDbEntity {
+  /**
+   * Time of the last write (ms since epoch). It's indexed and used to evict stale records.
+   */
+  __timestamp: number;
+}
 
 const staleTime = 604_800_000; /* 1 week in milliseconds */
 
@@ -21,6 +30,20 @@ export abstract class BaseDb extends Dexie {
     = (...args: ArrayTail<Parameters<typeof this.transaction>>) =>
       this.transaction('rw!', ...args);
 
+  /**
+   * Sets the current time as the write time of the given records: every write must refresh it, since stale records are evicted by it.
+   * They're modified in place to avoid copying them, so only pass objects owned by the database (like the clones a worker receives).
+   */
+  protected readonly _stamp = <T extends object>(records: T[]): (T & BaseDbEntity)[] => {
+    const now = Date.now();
+
+    for (const record of records) {
+      (record as T & BaseDbEntity).__timestamp = now;
+    }
+
+    return records as (T & BaseDbEntity)[];
+  };
+
   public readonly deleteStaleRecords = () =>
     // @ts-expect-error - TODO: Fix this upstream at type-fest
     this._createWriteTransaction(this.tables, async () => {
@@ -37,30 +60,16 @@ export abstract class BaseDb extends Dexie {
       }
     });
 
-  public constructor(name: string, entities: Map<typeof BaseDbEntity, string>, version = 1) {
+  public constructor(name: string, schema: Record<string, string>, version = 1) {
     super(name, { cache: 'disabled', allowEmptyDB: true });
 
     const stores: Record<string, string> = {};
 
-    for (const [entityClass, keys] of entities) {
-      stores[entityClass.tableName] = `${keys},__timestamp`;
+    for (const [table, keys] of Object.entries(schema)) {
+      stores[table] = `${keys},__timestamp`;
     }
 
     this.version(version).stores(stores);
-
-    for (const [EntityClass] of entities) {
-      const tableName = EntityClass.tableName;
-      const table = this.table(tableName);
-
-      table.hook('reading', (obj) => {
-        const instance = new EntityClass(this);
-
-        return Object.assign(instance, obj);
-      });
-      table.hook('updating', (_, __, obj: BaseDbEntity<never>) => {
-        obj.__timestamp = Date.now();
-      });
-    }
 
     globalThis.setTimeout(() => {
       void this.deleteStaleRecords();
