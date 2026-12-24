@@ -6,9 +6,9 @@
     "#/*": "./src/*"
   },
   "scripts": {
-    "analyze:bundle": "vite build --mode analyze:bundle --configLoader runner",
-    "analyze:cycles": "vite build --mode analyze:cycles --configLoader runner",
-    "build": "vite build --configLoader runner",
+    "analyze:bundle": "vite build --mode analyze:bundle",
+    "analyze:cycles": "vite build --mode analyze:cycles",
+    "build": "vite build",
     "check": "pnpm lint && pnpm check:types",
     "check:types": "vue-tsc",
     "lint": "eslint .",
@@ -16,8 +16,8 @@
     "lint:inspect": "eslint-config-inspector",
     "prod": "pnpm build && pnpm serve",
     "reset": "git clean -fxd",
-    "serve": "vite preview --configLoader runner",
-    "start": "vite --configLoader runner"
+    "serve": "vite preview",
+    "start": "vite"
   },
   "dependencies": {
     "@jellyfin-vue/frontend": "workspace:*",

@@ -80,9 +80,7 @@ export function JBundleAnalysis(): Plugin {
           await (file.includes('sonda') ? rename(file, resolve(defaultConfig.build.outDir, 'index.html')) : rm(file, { force: true, recursive: true }));
         }
 
-        const server = await preview({
-          configLoader: 'runner'
-        });
+        const server = await preview();
 
         console.log();
         server.printUrls();
