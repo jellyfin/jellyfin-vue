@@ -24,7 +24,7 @@
             {{ item.OriginalTitle }}
           </h2>
           <h3
-            v-if="currentSeries"
+            v-if="item.SeriesId && currentSeries"
             class="text-h6 font-weight-heavy"
             :class="{'uno-text-center': !$vuetify.display.mdAndUp }">
             <RouterLink
@@ -306,7 +306,7 @@ import { computed, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { getItemDetailsLink, getMediaStreams, getMergedCrew } from '#/utils/items.ts';
 import { getItemizedSelect } from '#/utils/forms.ts';
-import { useBaseItem } from '#/composables/apis.ts';
+import { apiRequest, useBaseItem } from '#/composables/apis.ts';
 import { useItemBackdrop } from '#/composables/backdrop.ts';
 import { useItemPageTitle } from '#/composables/page-title.ts';
 
@@ -329,9 +329,12 @@ const [
   }))
 ]);
 
-const { data: currentSeries } = await useBaseItem(getLibraryApi, 'getItem')(() => ({
-  itemId: item.value.SeriesId ?? ''
-}));
+/**
+ * Only items that belong to a series (episodes, seasons) ask for it
+ */
+const { data: currentSeries } = await useBaseItem(() => item.value.SeriesId
+  ? apiRequest(getLibraryApi, 'getItem', { itemId: item.value.SeriesId })
+  : undefined);
 
 const selectedSource = ref<MediaSourceInfo>();
 const currentVideoTrack = ref<number>();
