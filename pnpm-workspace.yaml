@@ -11,7 +11,8 @@ injectWorkspacePackages: true
 shamefullyHoist: true
 fetchRetries: 15
 strictDepBuilds: false
-dedupePeers: true
+lockfile:
+  format: v13
 dedupeDirectDeps: true
 
 allowBuilds:
