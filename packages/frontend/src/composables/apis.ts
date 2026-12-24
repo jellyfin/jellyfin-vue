@@ -168,14 +168,14 @@ async function fetchAndAdd<T extends Record<K, (...args: any[]) => any>, K exten
       const requestData = response.data as Awaited<ReturnType<T[K]>['data']>;
       const result: ExtractItems<typeof requestData> = 'Items' in requestData && isArray(requestData.Items) ? requestData.Items : requestData;
 
-      if (ofBaseItem && !ops.skipCache.baseItem) {
-        await apiStore.baseItemAdd(result);
+      if ((ofBaseItem && !ops.skipCache.baseItem) || !ops.skipCache.request) {
+        await apiStore.requestAdd(funcName, stringifiedArgs, ofBaseItem, result, ops.skipCache);
       }
 
-      return ops.skipCache.request
-        ? result
-        : (await apiStore.requestAdd(funcName, stringifiedArgs, ofBaseItem, result)) as
-          ExtractItems<Awaited<ReturnType<T[K]>['data']>>;
+      /**
+       * Cached requests are read back from the cache (see getRequestClosure)
+       */
+      return ops.skipCache.request ? result : undefined;
     }
   } catch {
     if (!isNil(loading)) {
@@ -211,7 +211,7 @@ function cancellableWrapper<T, F extends (...args: any[]) => Promise<any>>(
 /**
  * Gets a closure holding the state of the cached ApiResponse
  *
- * Check {@link #/store/dbs/api/api-response:ApiResponse | ApiResponse} for more details
+ * Check {@link #/store/dbs/api/apidb.worker:ApiResponse | ApiResponse} for more details
  * about the storage layer.
  */
 function getRequestClosure<T extends Record<K, (...args: any[]) => any>, K extends keyof T>(
@@ -241,7 +241,7 @@ function getRequestClosure<T extends Record<K, (...args: any[]) => any>, K exten
 /**
  * Gets a closure holding the state of the cached Item
  *
- * Check {@link #/store/dbs/api/item:Item | Item} for more details
+ * Check {@link #/store/dbs/api/apidb.worker:Item | Item} for more details
  * about the storage layer.
  */
 function getItemClosure<T extends Record<K, (...args: any[]) => any>, K extends keyof T>() {
