@@ -14,15 +14,17 @@ await i18next
    */
   .use({
     type: 'backend',
+    callbackApi: false,
     init: NOOP,
-    read: (language, _, done) => {
+    // eslint-disable-next-line @typescript-eslint/no-misused-promises -- i18next's types declare read() as void, but callbackApi: false accepts a promise
+    read: async (language: string) => {
       const loadFn = resources[language];
 
-      if (loadFn) {
-        void (async () => done(undefined, await loadFn()))();
-      } else {
-        done(new Error(`Language ${language} not found`), {});
+      if (!loadFn) {
+        throw new Error(`Language ${language} not found`);
       }
+
+      return loadFn();
     }
   } satisfies BackendModule)
   .init({
