@@ -52,12 +52,22 @@ class ApiDatabase extends BaseDb {
   public readonly getCachedRequest = async (funcName: string, params: string) =>
     this._getRequest(await this._getCachedResponse(funcName, params));
 
-  public readonly findItems = async (searchTerm: string): Promise<BaseItemDto[]> =>
-    (await this.items.filter((item: Item) => {
-      const search = searchTerm.toLowerCase();
+  public readonly findItems = async (searchTerm: string): Promise<BaseItemDto[]> => {
+    const search = searchTerm.toLowerCase();
 
-      return item.Name?.includes(search) || item.SortName?.includes(search) || item.Overview?.includes(search) || item.Taglines?.includes(search);
-    }).toArray()).map(i => i.__raw);
+    if (!search) {
+      return [];
+    }
+
+    const matches = (text?: string | null) => text?.toLowerCase().includes(search) === true;
+
+    return (await this.items.filter((item: BaseItemDto) =>
+      matches(item.Name)
+      || matches(item.SortName)
+      || matches(item.Overview)
+      || item.Taglines?.some(tagline => matches(tagline)) === true
+    ).toArray()).map(i => i.__raw);
+  };
 
   /**
    * == ACTIONS ==
