@@ -29,6 +29,7 @@ export default defineConfig({
       ...virtualModules
     }),
     VueRouter({
+      caseSensitive: false,
       dts: resolve(import.meta.dirname, 'types/global/routes.d.ts'),
       importMode: 'sync',
       routeBlockLang: 'yaml',

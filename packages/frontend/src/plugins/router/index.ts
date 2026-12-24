@@ -8,6 +8,7 @@ import { isStr } from '@jellyfin-vue/shared/validation';
 import { remote } from '../remote/index.ts';
 import { adminGuard } from './middlewares/admin-pages.ts';
 import { loginGuard } from './middlewares/login.ts';
+import { lowercaseGuard } from './middlewares/lowercase.ts';
 import { metaGuard } from './middlewares/meta.ts';
 import { validateGuard } from './middlewares/validate.ts';
 import { jsonConfig } from '#/utils/external-config.ts';
@@ -25,6 +26,7 @@ export const router = createRouter({
  *
  * Route-specific guards should be defined in the route itself, not here.
  */
+router.beforeEach(lowercaseGuard);
 router.beforeEach(loginGuard);
 router.beforeEach(adminGuard);
 router.beforeEach(validateGuard);
