@@ -15,8 +15,8 @@
   },
   "dependencies": {
     "@vue/shared": "catalog:runtime",
-    "dompurify": "3.5.1",
-    "marked": "18.1.1"
+    "dompurify": "3.5.2",
+    "marked": "18.4.4"
   },
   "devDependencies": {
     "@jellyfin-vue/configs": "workspace:*",
