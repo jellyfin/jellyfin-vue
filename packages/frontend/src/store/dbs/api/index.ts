@@ -4,7 +4,7 @@
  * Those are usable through the useBaseItem and useRequest composable,
  * read their documentation for more information.
  */
-import { ImageType, ItemFields } from '@jellyfin/sdk/lib/generated-client';
+import { ImageType, ItemFields, type BaseItemDto } from '@jellyfin/sdk/lib/generated-client';
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api';
 import { toRaw, watch } from 'vue';
 import { isArray, isObj, sealed } from '@jellyfin-vue/shared/validation';
@@ -34,10 +34,49 @@ const apiDb = wrap<IApiDatabase>(new ApiDatabase());
 export const lastUpdatedIds = useSessionStorage<string[]>('lastUpdatedIds', [], { shallow: true });
 
 /**
+ * Receives the items that were updated in the database (as fetched from the server) and the ids of the deleted ones
+ */
+export type ItemsChangedListener = (updated: BaseItemDto[], deletedIds: string[]) => void;
+
+/**
  * == CLASS CONSTRUCTOR ==
  */
 @sealed
 class ApiStore {
+  private readonly _itemsChangedListeners = new Set<ItemsChangedListener>();
+  private readonly _notifyUpdates = (ids: string[], updated: BaseItemDto[], deletedIds: string[]) => {
+    lastUpdatedIds.value = ids;
+
+    for (const listener of this._itemsChangedListeners) {
+      listener(updated, deletedIds);
+    }
+  };
+
+  /**
+   * Updates the items in the store.
+   *
+   * @param itemIds - Ids of the items to update
+   */
+  private readonly _update = async (itemIds: string[]): Promise<void> => {
+    const existingIds = await apiDb.getExistingIds(itemIds);
+
+    if (existingIds.length) {
+      const { data } = await remote.sdk.newUserApi(getLibraryApi).getItems({
+        userId: remote.auth.currentUserId.value,
+        ids: existingIds,
+        fields: apiEnums.fields as ItemFields[],
+        enableImageTypes: apiEnums.images as ImageType[],
+        enableImages: true,
+        enableTotalRecordCount: false
+      });
+
+      if (isArray(data.Items)) {
+        await this.baseItemAdd(data.Items);
+        this._notifyUpdates(existingIds, data.Items, []);
+      }
+    }
+  };
+
   /* We add a call to lastUpdatedIds inside the getters so dependencies are tracked */
   /* eslint-disable @typescript-eslint/no-unused-expressions */
   /**
@@ -81,8 +120,19 @@ class ApiStore {
    */
   public readonly baseItemAdd = apiDb.baseItemAdd;
   public readonly requestAdd = apiDb.requestAdd;
-  private readonly _notifyUpdates = (ids: string[]) => {
-    lastUpdatedIds.value = ids;
+
+  /**
+   * Subscribes to the changes of the stored items (websocket updates and deletions), once they're written.
+   * The listener receives the changes themselves, so no database read is needed.
+   *
+   * @returns A function that removes the listener
+   */
+  public readonly onItemsChanged = (listener: ItemsChangedListener): (() => void) => {
+    this._itemsChangedListeners.add(listener);
+
+    return () => {
+      this._itemsChangedListeners.delete(listener);
+    };
   };
 
   public readonly itemDelete = async (itemId: string): Promise<void> => {
@@ -90,32 +140,7 @@ class ApiStore {
       itemId
     });
     await apiDb.itemDelete(itemId);
-    this._notifyUpdates([itemId]);
-  };
-
-  /**
-   * Updates the items in the store.
-   *
-   * @param itemIds - Ids of the items to update
-   */
-  private readonly _update = async (itemIds: string[]): Promise<void> => {
-    const existingIds = await apiDb.getExistingIds(itemIds);
-
-    if (existingIds.length) {
-      const { data } = await remote.sdk.newUserApi(getLibraryApi).getItems({
-        userId: remote.auth.currentUserId.value,
-        ids: existingIds,
-        fields: apiEnums.fields as ItemFields[],
-        enableImageTypes: apiEnums.images as ImageType[],
-        enableImages: true,
-        enableTotalRecordCount: false
-      });
-
-      if (isArray(data.Items)) {
-        await this.baseItemAdd(data.Items);
-        this._notifyUpdates(existingIds);
-      }
-    }
+    this._notifyUpdates([itemId], [], [itemId]);
   };
 
   public constructor() {

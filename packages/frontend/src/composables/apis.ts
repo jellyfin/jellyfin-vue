@@ -1,34 +1,34 @@
 import type { Api } from '@jellyfin/sdk';
 import type { BaseItemDto, BaseItemDtoQueryResult } from '@jellyfin/sdk/lib/generated-client';
-import type { AxiosResponse } from 'axios';
+import { isCancel, type AxiosResponse, type RawAxiosRequestConfig } from 'axios';
 import { deepEqual } from 'fast-equals';
 import {
   computed,
   effectScope,
   getCurrentScope,
-  isRef,
+  onScopeDispose,
   shallowRef,
   toValue,
   unref,
   watch,
   type ComputedRef,
-  type MaybeRefOrGetter,
-  type Ref,
+  type EffectScope,
   type MaybeRef,
-  type ShallowRef
+  type MaybeRefOrGetter,
+  type Ref
 } from 'vue';
-import { until, watchDeep } from '@vueuse/core';
 import type { IsEqual, Exact, Writable } from 'type-fest';
-import { isArray, isFunc, isNil } from '@jellyfin-vue/shared/validation';
+import { createGlobalState } from '@vueuse/core';
+import { isArray, isAxiosError, isNil, isObj } from '@jellyfin-vue/shared/validation';
 import i18next from 'i18next';
-import { defu } from 'defu';
 import { useLoading } from '#/composables/use-loading.ts';
 import { useSnackbar } from '#/composables/use-snackbar.ts';
 import { remote } from '#/plugins/remote/index.ts';
 import { isConnectedToServer } from '#/store/index.ts';
-import { apiEnums, apiStore, lastUpdatedIds } from '#/store/dbs/api/index.ts';
+import { apiEnums, apiStore } from '#/store/dbs/api/index.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
+type ApiFactory<T> = (api: Api) => T;
 type OmittedKeys = 'fields' | 'userId' | 'enableImages' | 'enableTotalRecordCount' | 'enableImageTypes';
 type ParametersAsGetters<T extends (...args: any[]) => any> = T extends (...args: infer P) => any
   ? { [K in keyof P]: () => BetterOmit<Writable<P[K]>, OmittedKeys> }
@@ -63,15 +63,18 @@ type ExtractResponseType<T>
 type ReturnData<T extends Record<K, (...args: any[]) => any>, K extends keyof T, J extends boolean>
   = J extends true ? ExtractBaseItemDtoResponse<ReturnType<T[K]>> : ExtractResponseType<ReturnType<T[K]>>;
 
-interface ReturnPayload<T extends Record<K, (...args: any[]) => any>, K extends keyof T, J extends boolean> {
-  loading: Ref<boolean | undefined>;
-  data: ComputedRef<ReturnData<T, K, J>>;
+/**
+ * A request to an API method
+ */
+interface ApiRequest {
+  readonly api: ApiFactory<unknown>;
+  readonly method: PropertyKey;
+  readonly args: readonly unknown[];
 }
 
-interface OfflineParams<T extends Record<K, (...args: any[]) => any>, K extends keyof T> {
-  api: ((api: Api) => T);
-  methodName: K;
-  args: Parameters<T[K]>;
+interface ReturnPayload<D> {
+  loading: Ref<boolean | undefined>;
+  data: ComputedRef<D>;
 }
 
 interface SkipCacheOps {
@@ -79,426 +82,571 @@ interface SkipCacheOps {
   request?: boolean;
 }
 
-interface ComposableOps {
+interface ComposableOps<S extends SkipCacheOps = BetterOmit<SkipCacheOps, 'baseItem'>> {
   globalLoading?: boolean;
-  skipCache?: SkipCacheOps;
+  skipCache?: S;
+  signal?: AbortSignal;
 }
 
-type BaseItemComposableOps = ComposableOps & BetterOmit<SkipCacheOps, 'baseItem'>;
+type BaseItemComposableOps = ComposableOps<SkipCacheOps>;
 
-const defaultOps: () => BaseItemComposableOps = () => ({
-  globalLoading: true,
-  skipCache: {
-    baseItem: false,
-    request: false
-  }
+/**
+ * An execution of the instance's request
+ */
+interface Execution {
+  readonly request: ApiRequest;
+  readonly funcName: string;
+  readonly key: string;
+  /**
+   * Aborted when a newer execution supersedes this one
+   */
+  readonly controller: AbortController;
+  /**
+   * Aborted when this execution is superseded or the instance is disposed
+   */
+  readonly signal: AbortSignal;
+  /**
+   * Resolves to whether there's cached data for the key (undefined if the cache is skipped)
+   */
+  cached?: Promise<boolean>;
+  /**
+   * Data for this execution's key is shown (from the cache or from the network)
+   */
+  shown: boolean;
+}
+
+/**
+ * == SHARED DISPATCHERS ==
+ * A single subscription each, created lazily, that dispatches to the live instances.
+ */
+type ItemsPatcher = (updated: ReadonlyMap<string, BaseItemDto>, deleted: ReadonlySet<string>) => void;
+
+const itemsPatchers = new Set<ItemsPatcher>();
+const reconnectListeners = new Set<() => void>();
+/**
+ * Global states run once, in a detached effect scope (so the watcher doesn't belong
+ * to the component that happens to create it)
+ */
+const subscribeToItemChanges = createGlobalState(() => {
+  apiStore.onItemsChanged((updated, deletedIds) => {
+    if (!itemsPatchers.size) {
+      return;
+    }
+
+    const byId = new Map<string, BaseItemDto>();
+
+    for (const item of updated) {
+      if (item.Id) {
+        byId.set(item.Id, item);
+      }
+    }
+
+    const deleted = new Set(deletedIds);
+
+    for (const patch of itemsPatchers) {
+      patch(byId, deleted);
+    }
+  });
+});
+const watchReconnection = createGlobalState(() => {
+  watch(isConnectedToServer, (connected, wasConnected) => {
+    if (connected && !wasConnected) {
+      /**
+       * Listeners remove themselves when they run (safe while iterating a Set). They only
+       * register again asynchronously, after a failed retry, so this loop always ends.
+       */
+      for (const listener of reconnectListeners) {
+        listener();
+      }
+    }
+  });
 });
 
 /**
- * Sets the state to loading and starts the global loading indicator
- * @param loading - Ref to hold the loading state
- * @param global - Whether to start the global loading indicator or not
+ * Registers a function that patches an instance's data when the stored items change
+ * (websocket updates and deletions). No database read is needed: the changes come with the notification.
  */
-function startLoading(loading: Ref<boolean | undefined> | undefined, global: boolean): void {
-  if (!isNil(loading)) {
-    loading.value = true;
-  }
+function onItemsChanged(patcher: ItemsPatcher): () => void {
+  subscribeToItemChanges();
+  itemsPatchers.add(patcher);
 
-  if (global) {
-    useLoading().start();
-  }
+  return () => itemsPatchers.delete(patcher);
 }
 
 /**
- * Sets the state to finish and ends the global loading indicator
- * @param loading - Ref to hold the loading state
- * @param global - Whether to start the global loading indicator or not
+ * Registers a function that runs when the connection to the server is back
  */
-function stopLoading(loading: Ref<boolean | undefined> | undefined, global: boolean): void {
-  if (!isNil(loading?.value)) {
-    loading.value = false;
-  }
+function onReconnect(listener: () => void): () => void {
+  watchReconnection();
+  reconnectListeners.add(listener);
 
-  if (global) {
-    useLoading().finish();
-  }
+  return () => reconnectListeners.delete(listener);
 }
 
 /**
- * Perfoms the given request and updates the store accordingly
+ * Returns the array with the updated items replaced and the deleted ones removed.
+ * A new array is only created if something matched.
+ */
+function patchArray(data: unknown[], updated: ReadonlyMap<string, BaseItemDto>, deleted: ReadonlySet<string>): unknown[] {
+  let patched: unknown[] | undefined;
+
+  for (const [index, item] of data.entries()) {
+    const id = (item as BaseItemDto | undefined)?.Id;
+
+    if (!id || (!deleted.has(id) && !updated.has(id))) {
+      patched?.push(item);
+      continue;
+    }
+
+    patched ??= data.slice(0, index);
+
+    if (!deleted.has(id)) {
+      patched.push(updated.get(id));
+    }
+  }
+
+  return patched ?? data;
+}
+
+/**
+ * Returns the data with the changes applied: the same data if nothing matched.
+ * A single item that was deleted is left as is.
+ */
+function patchItems(data: unknown, updated: ReadonlyMap<string, BaseItemDto>, deleted: ReadonlySet<string>): unknown {
+  if (isArray(data)) {
+    return patchArray(data, updated, deleted);
+  }
+
+  const id = isObj(data) ? (data as BaseItemDto).Id : undefined;
+
+  return (id ? updated.get(id) : undefined) ?? data;
+}
+
+/**
+ * Adds to the request's arguments the parameters that the composables always set and the abort signal.
  *
- * @param api - Relevant API
- * @param methodName - Method to execute
- * @param ofBaseItem - Whether the request is BaseItemDto based or not
- * @param loading - Ref to hold the loading state
- * @param args - Func args
+ * SDK methods are either `method(requestParameters, options)` or, if the endpoint has no parameters,
+ * `method(options)`. Generated methods only read the known keys of `requestParameters`,
+ * so the extra keys of the first object never reach the query string or the body, while for parameterless
+ * endpoints they are spread into the axios config (where only `signal` is meaningful).
  */
-async function fetchAndAdd<T extends Record<K, (...args: any[]) => any>, K extends keyof T>(
-  api: (api: Api) => T,
-  methodName: K,
-  ofBaseItem: boolean,
-  loading: Ref<boolean | undefined> | undefined,
-  stringifiedArgs: string,
-  ops: Required<ComposableOps>,
-  ...args: Parameters<T[K]>): Promise<ExtractItems<Awaited<ReturnType<T[K]>['data']>> | undefined> {
-  /**
-   * We add all BaseItemDto's fields for consistency in what we can expect from the store.
-   * toValue normalizes the getters.
-   */
-  const extendedParams = [
+function toSdkArgs({ args }: ApiRequest, signal: AbortSignal | undefined): unknown[] {
+  const [params, options, ...rest] = args;
+  const userId = remote.auth.currentUserId.value;
+
+  return [
     {
-      ...args[0],
-      ...(remote.auth.currentUserId.value && { userId: remote.auth.currentUserId.value }),
+      ...(params as object | undefined),
+      ...(userId && { userId }),
       fields: apiEnums.fields,
       enableUserData: true,
       enableImageTypes: apiEnums.images,
       enableImages: true,
-      enableTotalRecordCount: false
+      enableTotalRecordCount: false,
+      ...(signal && { signal })
     },
-    ...args.slice(1)
-  ] as Parameters<T[K]>;
+    signal ? { ...(options as RawAxiosRequestConfig | undefined), signal } : options,
+    ...rest
+  ];
+}
 
+/**
+ * Performs the request through the SDK. Returns its data (the `Items` of query results), or undefined if empty.
+ */
+async function fetchData(request: ApiRequest, signal: AbortSignal | undefined): Promise<unknown> {
+  const instance = remote.sdk.newUserApi(request.api) as Record<PropertyKey, (...args: unknown[]) => Promise<AxiosResponse<unknown>>>;
+  const { data } = await instance[request.method]!(...toSdkArgs(request, signal));
+
+  if (isNil(data) || data === '') {
+    return;
+  }
+
+  return isObj(data) && 'Items' in data && isArray(data.Items) ? data.Items : data;
+}
+
+/**
+ * Whether the request couldn't reach the server
+ */
+function isNetworkError(error: unknown): boolean {
+  return isAxiosError(error) && !error.response;
+}
+
+type Outcome<T> = { value: T } | { error: unknown };
+
+/**
+ * Turns the promise into one that never rejects, calling `onSettled` as soon as it settles
+ */
+async function settle<T>(promise: Promise<T>, onSettled: () => void): Promise<Outcome<T>> {
   try {
-    startLoading(loading, ops.globalLoading);
-
-    const funcName = `${api.name}.${String(methodName)}`;
-    const response = await remote.sdk.newUserApi(api)[methodName](...extendedParams) as Awaited<ReturnType<T[K]>>;
-
-    if (response.data) {
-      const requestData = response.data as Awaited<ReturnType<T[K]>['data']>;
-      const result: ExtractItems<typeof requestData> = 'Items' in requestData && isArray(requestData.Items) ? requestData.Items : requestData;
-
-      if ((ofBaseItem && !ops.skipCache.baseItem) || !ops.skipCache.request) {
-        await apiStore.requestAdd(funcName, stringifiedArgs, ofBaseItem, result, ops.skipCache);
-      }
-
-      /**
-       * Cached requests are read back from the cache (see getRequestClosure)
-       */
-      return ops.skipCache.request ? result : undefined;
-    }
-  } catch {
-    if (!isNil(loading)) {
-      loading.value = undefined;
-    }
+    return { value: await promise };
+  } catch (error) {
+    return { error };
   } finally {
-    stopLoading(loading, ops.globalLoading);
+    onSettled();
   }
 }
 
 /**
- * Ensures that the last promise execution is the only
- * one that applies the value to the passed ref
+ * Stores the response in the cache. Used write-behind: the data is shown without waiting for it.
  */
-function cancellableWrapper<T, F extends (...args: any[]) => Promise<any>>(
-  ref: ShallowRef<T>,
-  task: F
-): (...args: Parameters<F>) => Promise<void> {
-  let counter = 0;
-
-  return async (...args: Parameters<F>): Promise<void> => {
-    counter++;
-
-    const counterAtBeginning = counter;
-    const result = await task(...args);
-
-    if (counter === counterAtBeginning) {
-      ref.value = result as T;
-    }
-  };
-}
-
-/**
- * Gets a closure holding the state of the cached ApiResponse
- *
- * Check {@link #/store/dbs/api/apidb.worker:ApiResponse | ApiResponse} for more details
- * about the storage layer.
- */
-function getRequestClosure<T extends Record<K, (...args: any[]) => any>, K extends keyof T>(
-  rawParams: () => {
-    raw_api: ((api: Api) => T) | undefined;
-    raw_method: K | undefined;
-  },
-  argsRef: ComputedRef<string>
-) {
-  return (() => {
-    const ref = shallowRef<Awaited<ReturnType<typeof apiStore['getCachedRequest']>>>();
-
-    return {
-      ref,
-      trigger: cancellableWrapper(ref, async () => {
-        const { raw_api, raw_method } = rawParams();
-
-        return await apiStore.getCachedRequest(
-          `${String(raw_api?.name)}.${String(raw_method)}`,
-          argsRef.value
-        );
-      })
-    };
-  })();
-}
-
-/**
- * Gets a closure holding the state of the cached Item
- *
- * Check {@link #/store/dbs/api/apidb.worker:Item | Item} for more details
- * about the storage layer.
- */
-function getItemClosure<T extends Record<K, (...args: any[]) => any>, K extends keyof T>() {
-  return (() => {
-    const ref = shallowRef<Awaited<ReturnType<typeof apiStore['getCachedRequest']>>>();
-
-    return {
-      ref,
-      trigger: cancellableWrapper(ref, async (fetchResult: ReturnData<T, K, true>) => {
-        return isArray(fetchResult)
-          ? await apiStore.getItemsById((fetchResult).map(r => r.Id))
-          : await apiStore.getItemById((fetchResult as Nullish<BaseItemDto>)?.Id);
-      })
-    };
-  })();
-}
-
-/**
- * When the composable is used inside a component or effect scope, we need to setup the effects.
- * This is skipped if the composable is used outside of a component or effect scope.
- */
-function setupEffects<T extends Record<K, (...args: any[]) => any>, K extends keyof T, U extends ParametersAsGetters<T[K]>>(
-  { args, argsRef, api, methodName, ofBaseItem, normalizeArgs, runNormally, refreshBaseItem, runWithRetry }: {
-    args: ComposableParams<T, K, U>;
-    argsRef: ShallowRef<Parameters<T[K]> | undefined>;
-    api: MaybeRef<((api: Api) => T) | undefined>;
-    methodName: MaybeRefOrGetter<K | undefined>;
-    ofBaseItem: boolean;
-    runNormally: () => Promise<void>;
-    runWithRetry: () => Promise<void>;
-    refreshBaseItem: () => void;
-    normalizeArgs: () => Parameters<T[K]>;
+async function persist(...args: Parameters<typeof apiStore.requestAdd>): Promise<void> {
+  try {
+    await apiStore.requestAdd(...args);
+  } catch (error) {
+    console.error('[apis] Failed to store the response of', args[0], error);
   }
-) {
-  const scope = effectScope();
-
-  scope.run(() => {
-    if (args.length) {
-      watchDeep(args, async (_, old) => {
-        const normalizedArgs = normalizeArgs();
-
-        /**
-         * Does a deep comparison to avoid useless double requests
-         */
-        if (normalizedArgs.some((a, index) => !deepEqual(a, toValue(old[index])))) {
-          argsRef.value = normalizedArgs;
-          await runNormally();
-        }
-      });
-    }
-
-    watch(isConnectedToServer, runWithRetry);
-
-    if (ofBaseItem) {
-      watch(lastUpdatedIds, refreshBaseItem, { flush: 'sync' });
-    }
-
-    if (isRef(api)) {
-      watch(api, runNormally);
-    }
-
-    if (isRef(methodName) || isFunc(methodName)) {
-      watch(methodName, runNormally);
-    }
-  });
 }
 
 /**
- * This is the internal logic of the composables
+ * Runs the task after the current one (and the rendering it triggers), with background priority where supported
  */
-function _sharedInternalLogic<T extends Record<K, (...args: any[]) => any>, K extends keyof T, U extends ParametersAsGetters<T[K]>>(
+function inBackground(task: () => Promise<void>): void {
+  if ('scheduler' in globalThis) {
+    void scheduler.postTask(task, { priority: 'background' });
+  } else {
+    /**
+     * Without Prioritized Task Scheduling (Safari)
+     * TODO: Remove when integrated in Safari.
+     */
+    setTimeout(() => void task(), 0);
+  }
+}
+
+/**
+ * The internal logic of the composables: an instance that keeps `data` in sync with the request
+ * returned by `getRequest`.
+ */
+async function useRequest(
   ofBaseItem: boolean,
-  api: MaybeRef<((api: Api) => T) | undefined>,
-  methodName: MaybeRefOrGetter<K | undefined>,
-  ops: Required<ComposableOps>
-): (this: any, ...args: ComposableParams<T, K, U>) => Promise<ReturnPayload<T, K, typeof ofBaseItem>> {
-  const hasEffects = !!getCurrentScope();
-  const offlineParams: OfflineParams<T, K>[] = [];
-  const rawParams = () => ({ raw_api: unref(api), raw_method: toValue(methodName) });
-  const isFuncDefined = () => {
-    const { raw_api, raw_method } = rawParams();
+  getRequest: () => ApiRequest | undefined,
+  { globalLoading = true, skipCache: { baseItem: skipBaseItem = false, request: skipRequest = false } = {}, signal: callerSignal }: BaseItemComposableOps = {}
+): Promise<ReturnPayload<unknown>> {
+  const ready = Promise.withResolvers<ReturnPayload<unknown>>();
+  const lifetime = new AbortController();
+  const signal = callerSignal ? AbortSignal.any([lifetime.signal, callerSignal]) : lifetime.signal;
 
-    return !isNil(raw_api) && !isNil(toValue(raw_method));
-  };
+  if (signal.aborted) {
+    return ready.promise;
+  }
 
+  const state = shallowRef<unknown>();
   const loading = shallowRef<boolean | undefined>(false);
-  const argsRef = shallowRef<Parameters<T[K]>>();
-  const stringArgs = computed(() => {
-    return JSON.stringify(argsRef.value ?? []);
-  });
+  const payload: ReturnPayload<unknown> = { loading, data: computed(() => state.value) };
+  /**
+   * The promise resolves once there's data. If the cache is skipped, it also resolves after the first attempt.
+   */
+  const resolveOnAttempt = skipRequest || skipBaseItem;
+  const persists = (ofBaseItem && !skipBaseItem) || !skipRequest;
+  /**
+   * Requests made while offline, by cache key
+   */
+  const queue = new Map<string, Execution>();
+  const hasScope = !!getCurrentScope();
+  let scope: EffectScope | undefined;
+  let stopPatching: (() => void) | undefined;
+  let stopReplay: (() => void) | undefined;
+  let latest: Execution | undefined;
+  /**
+   * The last executed request, to detect changes
+   */
+  let last: { funcName: string; key: string; args: readonly unknown[] } | undefined;
 
-  const cachedRequest = ops.skipCache.request
-    ? undefined
-    : getRequestClosure<T, K>(rawParams, stringArgs);
-  const cachedItems = ops.skipCache.request && !ops.skipCache.baseItem && !ofBaseItem
-    ? undefined
-    : getItemClosure<T, K>();
-  const fetchResult = (() => {
-    const ref = shallowRef<ReturnData<T, K, typeof ofBaseItem>>();
-
-    return computed({
-      get: () => ref.value,
-      set: (newval) => {
-        ref.value = newval;
-        void cachedRequest?.trigger();
-        void cachedItems?.trigger(
-          newval as ExtractBaseItemDtoResponse<ReturnData<T, K, typeof ofBaseItem>>
-        );
-      }
-    });
-  })();
-
-  const cachedData = computed(() => {
-    if (isFuncDefined() && stringArgs.value && !ops.skipCache.request) {
-      return cachedRequest!.ref.value;
-    }
-  });
-  const data = computed<ReturnData<T, K, typeof ofBaseItem>>((previous) => {
-    if (ops.skipCache.request && fetchResult.value) {
-      return ofBaseItem && !ops.skipCache.baseItem
-        ? cachedItems?.ref.value ?? previous ?? fetchResult.value
-        : fetchResult.value;
-    }
-
-    return cachedData.value;
-  });
-  const isCached = computed(() =>
-    // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-    (ops.skipCache.request || ops.skipCache.baseItem) || cachedData.value
-  );
+  const isLatest = (e: Execution) => e === latest && !signal.aborted;
+  const show = (e: Execution, value: unknown) => {
+    e.shown = true;
+    state.value = value;
+    loading.value = false;
+    ready.resolve(payload);
+  };
+  const clearQueue = () => {
+    queue.clear();
+    stopReplay?.();
+    stopReplay = undefined;
+  };
 
   /**
-   * Function invoked per every data change.
-   * @param onlyPending - Whether to run only pending requests or not
+   * Reads the cached data of the execution's key and shows it, unless something newer is already shown
    */
-  const run = async ({ onlyPending = false, isRefresh = false }): Promise<void> => {
-    const { raw_api, raw_method } = rawParams();
+  const readCache = async (e: Execution): Promise<boolean> => {
+    try {
+      const cached = await apiStore.getCachedRequest(e.funcName, e.key);
 
-    if (!raw_api || !raw_method) {
+      /**
+       * An array with holes means that some of its items are not stored anymore
+       */
+      if (isNil(cached) || (isArray(cached) && cached.includes(undefined))) {
+        return false;
+      }
+
+      if (isLatest(e) && !e.shown) {
+        show(e, cached);
+      }
+
+      return true;
+    } catch (error) {
+      console.error('[apis] Failed to read the cache of', e.funcName, error);
+
+      return false;
+    }
+  };
+
+  /**
+   * Retries the queued requests in order, each one under its own key
+   */
+  const replay = async (): Promise<void> => {
+    const queued = queue.values().toArray();
+
+    clearQueue();
+
+    for (const e of queued) {
+      if (signal.aborted) {
+        return;
+      }
+
+      await send(e, true);
+    }
+  };
+
+  const enqueue = (e: Execution) => {
+    if (signal.aborted) {
       return;
     }
 
+    const id = e.funcName + e.key;
+
     /**
-     * Rerun previous parameters when the user is back online
+     * Re-inserted, so the queue follows the order of the latest actions
      */
-    if (offlineParams.length) {
-      await Promise.all(offlineParams.map(p => fetchAndAdd(
-        p.api,
-        p.methodName,
-        ofBaseItem,
-        loading,
-        stringArgs.value,
-        ops,
-        ...p.args
-      )));
-      offlineParams.length = 0;
+    queue.delete(id);
+    queue.set(id, e);
+    stopReplay ??= onReconnect(() => void replay());
+  };
+
+  const onError = (e: Execution, error: unknown, replaying: boolean, showsLoading: boolean) => {
+    /**
+     * A cancellation is not an error: it comes from a newer execution
+     */
+    if (isCancel(error)) {
+      return;
     }
 
-    if (argsRef.value && !onlyPending) {
-      if (isConnectedToServer.value) {
-        const resolved = await fetchAndAdd(
-          raw_api,
-          raw_method,
-          ofBaseItem,
-          isRefresh ? undefined : loading,
-          stringArgs.value,
-          ops,
-          ...argsRef.value
-        );
-
-        fetchResult.value = resolved as ReturnData<T, K, typeof ofBaseItem>;
-      } else {
-        useSnackbar(i18next.t('offlineCantDoThisWillRetryWhenOnline'), 'error');
-
-        offlineParams.push({
-          api: raw_api,
-          methodName: raw_method,
-          args: argsRef.value
-        });
-      }
+    if (replaying && isNetworkError(error)) {
+      enqueue(e);
+    } else if (showsLoading && isLatest(e)) {
+      loading.value = undefined;
     }
   };
 
-  return async function (this: any, ...args: ComposableParams<T, K, U>) {
-    const normalizeArgs = (): Parameters<T[K]> => args.map(a => toValue(a)) as Parameters<T[K]>;
-    const runNormally = async (): Promise<void> => {
-      await run({});
+  const onData = (e: Execution, value: unknown, showsLoading: boolean) => {
+    if (value === undefined) {
+      if (showsLoading && isLatest(e)) {
+        loading.value = false;
+      }
+
+      return;
+    }
+
+    if (isLatest(e)) {
+      show(e, value);
+    }
+
+    /**
+     * Superseded responses are still stored under their own key. The write (and its structured clone)
+     * runs in a background task, so it doesn't share a frame with the rendering of the data.
+     */
+    if (persists) {
+      inBackground(async () => persist(e.funcName, e.key, ofBaseItem, value, { baseItem: skipBaseItem, request: skipRequest }));
+    }
+  };
+
+  /**
+   * Sends the execution's request and shows its result if it's still the latest one
+   */
+  const send = async (e: Execution, replaying = false): Promise<void> => {
+    if (!isConnectedToServer.value) {
+      if (!replaying) {
+        useSnackbar(i18next.t('offlineCantDoThisWillRetryWhenOnline'), 'error');
+      }
+
+      enqueue(e);
+
+      return;
+    }
+
+    const network = { done: false };
+    /**
+     * Only reads are cancelled on the network: a mutation that was already sent is left to finish
+     */
+    const outcome = settle(fetchData(e.request, ofBaseItem ? e.signal : undefined), () => {
+      network.done = true;
+    });
+    /**
+     * A background refresh of data that is already shown doesn't show any loading state
+     */
+    const showsLoading = !e.shown && !(await e.cached) && !network.done && isLatest(e);
+    const loader = showsLoading && globalLoading ? useLoading() : undefined;
+
+    if (showsLoading) {
+      loading.value = true;
+      loader?.start();
+    }
+
+    const result = await outcome;
+
+    loader?.finish();
+
+    if (signal.aborted) {
+      return;
+    }
+
+    if ('error' in result) {
+      onError(e, result.error, replaying, showsLoading);
+    } else {
+      onData(e, result.value, showsLoading);
+    }
+  };
+
+  const run = async (e: Execution) => {
+    await send(e);
+
+    if (resolveOnAttempt && !signal.aborted) {
+      ready.resolve(payload);
+    }
+  };
+
+  const execute = (request: ApiRequest, funcName: string, key: string) => {
+    latest?.controller.abort();
+
+    /**
+     * Only the latest read matters: superseded reads are not retried when the connection is back
+     */
+    if (ofBaseItem) {
+      clearQueue();
+    }
+
+    const controller = new AbortController();
+    const e: Execution = {
+      request,
+      funcName,
+      key,
+      controller,
+      signal: AbortSignal.any([signal, controller.signal]),
+      shown: false
     };
-    const returnablePromise = async (): Promise<ReturnPayload<T, K, typeof ofBaseItem>> => {
-      await runNormally();
-      await until(() => isCached.value).toBeTruthy({ flush: 'pre' });
 
-      return { loading, data };
+    latest = e;
+    e.cached = skipRequest ? undefined : readCache(e);
+    void run(e);
+  };
+
+  /**
+   * The request and its cache key are computed in the watcher's source, so all the reactive
+   * dependencies of the arguments are tracked (JSON.stringify traverses them deeply)
+   */
+  const evaluate = () => {
+    const request = getRequest();
+
+    return request && {
+      request,
+      funcName: `${request.api.name}.${String(request.method)}`,
+      key: JSON.stringify(request.args)
     };
+  };
 
-    argsRef.value = normalizeArgs();
+  /**
+   * A new execution happens when the endpoint or the key change. The key is compared first because
+   * it's an immutable snapshot (it catches arguments mutated in place), and deepEqual catches what JSON can't
+   * tell apart (Blob, Date...). A request that becomes undefined does nothing, but it's executed when defined again.
+   */
+  const onRequest = (next: ReturnType<typeof evaluate>) => {
+    if (!next) {
+      last = undefined;
 
-    if (hasEffects) {
-      const runWithRetry = async (): Promise<void> => {
-        await run({ onlyPending: true });
-      };
+      return;
+    }
 
-      /**
-       * This will only run when ofBaseItem is true
-       */
-      const refreshBaseItem = () => {
-        void cachedRequest?.trigger();
-        void cachedItems?.trigger(
-          fetchResult.value as ExtractBaseItemDtoResponse<ReturnData<T, K, typeof ofBaseItem>>
-        );
-      };
+    const { request, funcName, key } = next;
 
-      setupEffects({
-        args,
-        argsRef,
-        api,
-        methodName,
-        ofBaseItem,
-        runNormally,
-        runWithRetry,
-        normalizeArgs,
-        refreshBaseItem
+    if (last?.funcName === funcName && last.key === key && deepEqual(last.args, request.args)) {
+      return;
+    }
+
+    last = { funcName, key, args: request.args };
+    execute(request, funcName, key);
+  };
+
+  /**
+   * Aborting is disposing: no more requests, retries, patches nor writes to data and loading
+   */
+  signal.addEventListener('abort', () => {
+    scope?.stop();
+    stopPatching?.();
+    clearQueue();
+  }, { once: true });
+
+  if (hasScope) {
+    onScopeDispose(() => lifetime.abort());
+  }
+
+  /**
+   * Without an effect scope or a signal nothing would dispose the instance,
+   * so it's executed only once (no watchers that could leak)
+   */
+  if (hasScope || callerSignal) {
+    scope = effectScope(true);
+    scope.run(() => {
+      watch(evaluate, onRequest, { immediate: true });
+    });
+
+    if (ofBaseItem) {
+      stopPatching = onItemsChanged((updated, deleted) => {
+        state.value = patchItems(state.value, updated, deleted);
       });
     }
+  } else {
+    onRequest(evaluate());
+  }
 
-    if (isFuncDefined()) {
-      await cachedRequest?.trigger();
+  if (!latest) {
+    ready.resolve(payload);
+  }
 
-      /**
-       * If there's available data before component mount, we return the cached data rightaway (see below how
-       * we skip the promise) to get the component mounted as soon as possible.
-       */
-      if (isCached.value) {
-        void run({ isRefresh: true });
-      } else {
-      /**
-       * Wait for the cache to be populated before resolving the promise
-       * If the promise never resolves (and the component never gets mounted),
-       * the problem is that there is an issue in your logic, not in this composable.
-       */
-        return returnablePromise();
-      }
+  return ready.promise;
+}
+
+/**
+ * Builds the request getter of the curried form (`useBaseItem(api, methodName)(...getters)`: the composable
+ * takes the endpoint and returns a function that takes the parameter getters)
+ */
+function curriedRequest(
+  api: MaybeRef<ApiFactory<unknown> | undefined>,
+  methodName: MaybeRefOrGetter<PropertyKey | undefined>,
+  getters: (() => unknown)[]
+): () => ApiRequest | undefined {
+  return () => {
+    const rawApi = unref(api);
+    const method = toValue(methodName);
+
+    /**
+     * The arguments are not evaluated (nor tracked) until there's something to request
+     */
+    if (rawApi && !isNil(method)) {
+      return { api: rawApi, method, args: getters.map(getter => getter()) };
     }
-
-    return { loading, data };
   };
 }
 
 /**
  * Reactively performs item requests to the API:
  *
- * - When the parameters of the request changes, the request is performed again and the ComputedRef returns updated data
+ * - When the request (its endpoint, method or parameters) changes, it's performed again (once, even if several of them
+ * change at once), the previous one is cancelled and the ComputedRef returns updated data
  * - Caches the request response in the apiStore
  * - If there's already cached data in the store for the given parameters, a request to the
- * server it's still performed to refresh, but the Promise will be resolved
- * immediately and the ComputedRef will return the cached data first.
+ * server it's still performed to refresh (without loading state), but the Promise will be resolved
+ * immediately and the ComputedRef will return the cached data first. Otherwise, the previous data stays until the new one arrives.
  * - If the request is made when the connection to the server was lost, the request and their params are queued and executed when the connection is back.
+ * Only the latest request is retried.
  *
  * This composable also returns a promise, so it prevents rendering the component with Suspense until the initial request is done
  * (ensuring this way the data is always available before mount).
@@ -507,13 +655,13 @@ function _sharedInternalLogic<T extends Record<K, (...args: any[]) => any>, K ex
  * Here's an usage example. **Request parameters must be passed as getters (like props on watchers)**:
  *
  * ```ts
- * const { loading, data: item } = await useBaseItem(getLibraryApi, 'getItem')(() => {
+ * const { loading, data: item } = await useBaseItem(getLibraryApi, 'getItem')(() => ({
  *   ...the request parameters
- * });
+ * }));
  * ```
  *
  * Caveats:
- * - If not used inside a component's script setup area (or in any Vue's effectScope), changing parameters will not be reactive.
+ * - If not used inside a component's script setup area (or in any Vue's effectScope) and without `ops.signal`, changing parameters will not be reactive.
  * This is done in order to avoid memory leaks.
  * - It only works with requests that return BaseItemDto or BaseItemDtoQueryResult responses. If you need to use another type, you **must**
  * use the `useApi` composable.
@@ -525,6 +673,8 @@ function _sharedInternalLogic<T extends Record<K, (...args: any[]) => any>, K ex
  * since it will never mount, and that's what we want! (so the user can only navigate data he has already acquired).
  * This will not happen if either ``api`` or ``methodName`` are set undefined, so
  * you can use that composable invokation after mount (like in LikeButton component).
+ * - Aborting `ops.signal` disposes the instance like unmounting its component does: the request in progress is cancelled,
+ * the queued ones are discarded and the data isn't updated anymore (a pending promise stays pending).
  *
  * Don't worry, TypeScript will tell you that `data` is always `never` when you can't use the composable with an specific API method.
  *
@@ -534,9 +684,10 @@ function _sharedInternalLogic<T extends Record<K, (...args: any[]) => any>, K ex
  * This parameter is ignored if the request is already cached and it's being refreshed (no loading indicator is shown in that case).
  * @param ops.skipCache.request - USE WITH CAUTION, SINCE IT'S BETTER TO CACHE EVERYTHING BY DEFAULT.
  * Whether to skip the cache or not. Useful for requests whose return value are known to be useless to cache,
- * like marking an item as played or favorite. Defaults to false.
+ * like marking an item as played or favorite. The promise resolves after the first attempt, even if it failed. Defaults to false.
  * @param ops.skipCache.baseItem - USE WITH CAUTION, SINCE IT'S BETTER TO CACHE EVERYTHING BY DEFAULT.
  * Same as above, but also for baseItems. Defaults to false.
+ * @param ops.signal - Disposes the instance when aborted. With it, the instance is reactive even outside an effect scope.
  * @returns data  - The BaseItemDto or BaseItemDto[] that was requested.
  * @returns loading - A boolean ref that indicates if the request is in progress. Undefined if there was an error
  */
@@ -544,24 +695,23 @@ export function useBaseItem<T extends Record<K, (...args: any[]) => any>, K exte
   api: MaybeRef<((api: Api) => T) | undefined>,
   methodName: MaybeRefOrGetter<K | undefined>,
   ops?: BaseItemComposableOps
-): (this: any, ...args: ComposableParams<T, K, U>) => Promise<ReturnPayload<T, K, true>> {
-  return _sharedInternalLogic<T, K, U>(
-    true,
-    api,
-    methodName,
-    defu(ops ?? {}, defaultOps()) as Required<ComposableOps>
-  );
+): (this: any, ...args: ComposableParams<T, K, U>) => Promise<ReturnPayload<ReturnData<T, K, true>>> {
+  return async (...getters: (() => unknown)[]) =>
+    useRequest(true, curriedRequest(api, methodName, getters), ops) as Promise<ReturnPayload<ReturnData<T, K, true>>>;
 }
 
 /**
  * Reactively performs requests to the API:
  *
- * - When the parameters of the request changes, the request is performed again and the ComputedRef returns updated data.
+ * - When the request (its endpoint, method or parameters) changes, it's performed again (once, even if several of them
+ * change at once) and the ComputedRef returns updated data. Requests already sent are not cancelled (they might be mutations),
+ * but only the response of the latest one is shown.
  * - Caches the request response in the apiStore
  * - If there's already cached data in the store for the given parameters, a request to the
- * server it's still performed to refresh, but the Promise will be resolved
- * immediately and the ComputedRef will return the cached data first.
+ * server it's still performed to refresh (without loading state), but the Promise will be resolved
+ * immediately and the ComputedRef will return the cached data first. Otherwise, the previous data stays until the new one arrives.
  * - If the request is made when the connection to the server was lost, the request and their params are queued and executed when the connection is back.
+ * Every queued request is retried in order, once per different parameters.
  *
  * This composable also returns a promise, so it prevents rendering the component with Suspense until the initial request is done
  * (ensuring this way the data is always available before mount).
@@ -570,13 +720,13 @@ export function useBaseItem<T extends Record<K, (...args: any[]) => any>, K exte
  * Here's an usage example. **Request parameters must be passed as getters (like props on watchers)**.:
  *
  * ```ts
- * const { loading, data: item } = await useApi(getItemUpdateApi, 'updateItemContentType')(() => {
+ * const { loading, data: item } = await useApi(getItemUpdateApi, 'updateItemContentType')(() => ({
  *   ...the request parameters
- * });
+ * }));
  * ```
  *
  * Caveats:
- * - If not used inside a component's script setup area (or in any Vue's effectScope), changing parameters will not be reactive.
+ * - If not used inside a component's script setup area (or in any Vue's effectScope) and without `ops.signal`, changing parameters will not be reactive.
  * This is done in order to avoid memory leaks.
  * - It only works with requests that doesn't return BaseItemDto or BaseItemDtoQueryResult responses. If the return result
  * of your request is any of those types, you **must** use the `useBaseItem` composable.
@@ -589,6 +739,8 @@ export function useBaseItem<T extends Record<K, (...args: any[]) => any>, K exte
  * since it will never mount, and that's what we want! (so the user can only navigate data he has already acquired).
  * This will not happen if either ``api`` or ``methodName`` are set undefined, so
  * you can use that composable invokation after mount (like in LikeButton component).
+ * - Aborting `ops.signal` disposes the instance like unmounting its component does: the queued requests are discarded
+ * and the data isn't updated anymore (a request already sent still reaches the server; a pending promise stays pending).
  *
  * Don't worry, TypeScript will tell you that `data` is always `never` when you can't use the composable with an specific API method.
  *
@@ -597,9 +749,10 @@ export function useBaseItem<T extends Record<K, (...args: any[]) => any>, K exte
  * @param ops - Composable options
  * @param ops.skipCache.request - USE WITH CAUTION, SINCE IT'S BETTER TO CACHE EVERYTHING BY DEFAULT.
  * Whether to skip the cache or not. Useful for requests whose return value are known to be useless to cache,
- * like marking an item as played or favorite. Defaults to false.
+ * like marking an item as played or favorite. The promise resolves after the first attempt, even if it failed. Defaults to false.
  * @param ops.globalLoading - Show the global loading indicator or not for this request. Defaults to true.
  * This parameter is ignored if the request is already cached and it's being refreshed (no loading indicator is shown in that case).
+ * @param ops.signal - Disposes the instance when aborted. With it, the instance is reactive even outside an effect scope.
  * @returns data  - The request data.
  * @returns loading - A boolean ref that indicates if the request is in progress. Undefined if there was an error
  */
@@ -607,13 +760,9 @@ export function useApi<T extends Record<K, (...args: any[]) => any>, K extends k
   api: MaybeRef<((api: Api) => T) | undefined>,
   methodName: MaybeRefOrGetter<K | undefined>,
   ops?: ComposableOps
-): (this: any, ...args: ComposableParams<T, K, U>) => Promise<ReturnPayload<T, K, false>> {
-  return _sharedInternalLogic<T, K, U>(
-    false,
-    api,
-    methodName,
-    defu(ops ?? {}, defaultOps()) as Required<ComposableOps>
-  );
+): (this: any, ...args: ComposableParams<T, K, U>) => Promise<ReturnPayload<ReturnData<T, K, false>>> {
+  return async (...getters: (() => unknown)[]) =>
+    useRequest(false, curriedRequest(api, methodName, getters), ops) as Promise<ReturnPayload<ReturnData<T, K, false>>>;
 }
 
 /* eslint-enable @typescript-eslint/no-explicit-any */
