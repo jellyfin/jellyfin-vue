@@ -74,7 +74,7 @@ jobs:
           show-progress: false
           persist-credentials: false
           # Untrusted fork code runs here: keep the caller's permissions and secrets minimal. See https://gh.io/securely-using-pull_request_target
-          allow-unsafe-pr-checkout: true
+          allow-unsafe-pr-checkout: true # zizmor: ignore[unsafe-checkout] see the SECURITY note in pull_request.yml
 
       - name: Setup node environment ⚙️
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -238,7 +238,7 @@ jobs:
           show-progress: false
           persist-credentials: false
           # Untrusted fork code runs here: keep the caller's permissions and secrets minimal. See https://gh.io/securely-using-pull_request_target
-          allow-unsafe-pr-checkout: true
+          allow-unsafe-pr-checkout: true # zizmor: ignore[unsafe-checkout] see the SECURITY note in pull_request.yml
 
       - name: Configure QEMU ⚙️
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0

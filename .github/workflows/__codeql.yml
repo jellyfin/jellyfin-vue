@@ -25,7 +25,7 @@ jobs:
           show-progress: false
           persist-credentials: false
           # Untrusted fork code runs here: keep the caller's permissions and secrets minimal. See https://gh.io/securely-using-pull_request_target
-          allow-unsafe-pr-checkout: true
+          allow-unsafe-pr-checkout: true # zizmor: ignore[unsafe-checkout] see the SECURITY note in pull_request.yml
 
       - name: Initialize CodeQL 🛠️
         uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
