@@ -186,8 +186,8 @@ catalogs:
       specifier: 4.4.0
       version: 4.4.0
     i18next:
-      specifier: 26.7.2
-      version: 26.7.2
+      specifier: 27.2.16
+      version: 27.2.16
     i18next-vue:
       specifier: 5.4.0
       version: 5.4.0
@@ -384,10 +384,10 @@ importers:
         version: 1.7.5
       i18next:
         specifier: catalog:runtime
-        version: 26.7.2(typescript@6.0.3)
+        version: 27.2.16(typescript@6.0.3)
       i18next-vue:
         specifier: catalog:runtime
-        version: 5.4.0(i18next@26.7.2)(vue@3.5.48)
+        version: 5.4.0(i18next@27.2.16)(vue@3.5.48)
       libpgs:
         specifier: 0.9.0
         version: 0.9.0
@@ -448,7 +448,7 @@ importers:
         version: 4.4.0
       i18next:
         specifier: catalog:runtime
-        version: 26.7.2(typescript@6.0.3)
+        version: 27.2.16(typescript@6.0.3)
       vuetify:
         specifier: catalog:runtime
         version: 3.11.3(typescript@6.0.3)(vue@3.5.48)
@@ -508,7 +508,7 @@ importers:
         version: 15.1.0(vue@3.5.48)
       i18next-vue:
         specifier: catalog:runtime
-        version: 5.4.0(i18next@26.7.2)(vue@3.5.48)
+        version: 5.4.0(i18next@27.2.16)(vue@3.5.48)
       vuetify:
         specifier: catalog:runtime
         version: 3.11.3(typescript@6.0.3)(vue@3.5.48)
@@ -3201,8 +3201,9 @@ packages:
       i18next: '>=23'
       vue: ^3.4.38
 
-  i18next@26.7.2:
-    resolution: {integrity: sha512-RsOY3BeaCDdkk52NeJSFAXELQ2rQXBO/tOub6L8ue2ICPfR/FRDWDOfEDg4xMPd1SqO5goVYQ6i72qWEUB/PPw==, tarball: https://registry.npmjs.org/i18next/-/i18next-26.7.2.tgz}
+  i18next@27.2.16:
+    resolution: {integrity: sha512-eSnnyDZknNWxoqasLCZxf6VsDFwIjLKgLExelNWn74t6rR/EgSE1IJB+KulmXCp2x9AGjGhCBEGUXVfg2HkJYw==, tarball: https://registry.npmjs.org/i18next/-/i18next-27.2.16.tgz}
+    engines: {node: '>=22'}
     peerDependencies:
       typescript: ^5 || ^6 || ^7
     peerDependenciesMeta:
@@ -6962,12 +6963,12 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  i18next-vue@5.4.0(i18next@26.7.2)(vue@3.5.48):
+  i18next-vue@5.4.0(i18next@27.2.16)(vue@3.5.48):
     dependencies:
-      i18next: 26.7.2(typescript@6.0.3)
+      i18next: 27.2.16(typescript@6.0.3)
       vue: 3.5.48(typescript@6.0.3)
 
-  i18next@26.7.2(typescript@6.0.3):
+  i18next@27.2.16(typescript@6.0.3):
     optionalDependencies:
       typescript: 6.0.3
 
