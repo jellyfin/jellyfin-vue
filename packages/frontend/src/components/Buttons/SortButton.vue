@@ -2,7 +2,7 @@
   <VBtn
     icon
     :disabled="disabled"
-    @click="emit('change', model[0], !ascending)">
+    @click="emit('change', model[0] ?? ItemSortBy.SortName, !ascending)">
     <JIcon
       v-if="ascending"
       :class="ascending ? 'i-mdi:sort-ascending' : 'i-mdi:sort-descending'" />
@@ -26,33 +26,34 @@
         v-model:selected="model"
         :items="items"
         class="filter-content"
-        @update:selected="emit('change', model[0], ascending)" />
+        @update:selected="emit('change', model[0] ?? ItemSortBy.SortName, ascending)" />
     </VMenu>
   </VBtn>
 </template>
 
 <script setup lang="ts">
+import { ItemSortBy } from '@jellyfin/sdk/lib/generated-client';
 import { computed, ref } from 'vue';
 import { useTranslation } from 'i18next-vue';
 
 const { ascending, disabled } = defineProps<{ ascending: boolean; disabled?: boolean }>();
 const emit = defineEmits<{
-  change: [sortBy: string, ascendingOrder: boolean];
+  change: [sortBy: ItemSortBy, ascendingOrder: boolean];
 }>();
 
 const { t } = useTranslation();
 
-const model = ref<string[]>([]);
+const model = ref<ItemSortBy[]>([]);
 
-const items = computed<Record<string, string>[]>(() => [
-  { title: t('name'), value: 'SortName' },
-  { title: t('rating'), value: 'CommunityRating' },
-  { title: t('releaseDate'), value: 'PremiereDate' },
-  { title: t('dateAdded'), value: 'DateCreated' },
-  { title: t('datePlayed'), value: 'DatePlayed' },
-  { title: t('parentalRating'), value: 'OfficialRating' },
-  { title: t('playCount'), value: 'PlayCount' },
-  { title: t('runtime'), value: 'Runtime' }
+const items = computed<{ title: string; value: ItemSortBy }[]>(() => [
+  { title: t('name'), value: ItemSortBy.SortName },
+  { title: t('rating'), value: ItemSortBy.CommunityRating },
+  { title: t('releaseDate'), value: ItemSortBy.PremiereDate },
+  { title: t('dateAdded'), value: ItemSortBy.DateCreated },
+  { title: t('datePlayed'), value: ItemSortBy.DatePlayed },
+  { title: t('parentalRating'), value: ItemSortBy.OfficialRating },
+  { title: t('playCount'), value: ItemSortBy.PlayCount },
+  { title: t('runtime'), value: ItemSortBy.Runtime }
 ]);
 
 const sortingLabel = computed(() =>

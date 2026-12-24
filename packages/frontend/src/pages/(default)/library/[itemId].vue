@@ -67,7 +67,7 @@
 
 <script setup lang="ts">
 import {
-  BaseItemKind, SortOrder
+  BaseItemKind, ItemSortBy, SortOrder
 } from '@jellyfin/sdk/lib/generated-client';
 import { getArtistApi } from '@jellyfin/sdk/lib/utils/api/artist-api';
 import { getGenreApi } from '@jellyfin/sdk/lib/utils/api/genre-api';
@@ -77,7 +77,7 @@ import { getStudioApi } from '@jellyfin/sdk/lib/utils/api/studio-api';
 import { computed, onBeforeMount, ref, shallowRef } from 'vue';
 import { useTranslation } from 'i18next-vue';
 import { useRoute } from 'vue-router';
-import { useBaseItem } from '#/composables/apis.ts';
+import { apiRequest, useBaseItem } from '#/composables/apis.ts';
 import type { Filters } from '#/components/Buttons/FilterButton.vue';
 import { useItemPageTitle } from '#/composables/page-title.ts';
 
@@ -95,7 +95,7 @@ const COLLECTION_TYPES_MAPPINGS: Record<string, BaseItemKind> = {
 };
 
 const innerItemKind = shallowRef<BaseItemKind>();
-const sortBy = shallowRef<string>();
+const sortBy = shallowRef<ItemSortBy>();
 const sortAscending = shallowRef(true);
 const queryLimit = shallowRef<number | undefined>(lazyLoadLimit);
 const filters = ref<Filters>({
@@ -110,7 +110,7 @@ const filters = ref<Filters>({
 /**
  * Updates sort value when it is changed
  */
-function onChangeSort(sort: string, ascending: boolean): void {
+function onChangeSort(sort: ItemSortBy, ascending: boolean): void {
   sortBy.value = sort;
   sortAscending.value = ascending;
 }
@@ -174,56 +174,57 @@ const recursive = computed(() =>
 );
 
 const parentId = computed(() => library.value.Id);
-const methods = computed(() => {
+
+/**
+ * Each view type has its own endpoint, which only gets the parameters it accepts.
+ * Sorting and filtering are hidden for the ones that aren't getItems, so they're not sent to them.
+ */
+const { loading, data: items } = await useBaseItem(() => {
+  const baseParams = {
+    parentId: parentId.value,
+    limit: queryLimit.value
+  } as const;
+
   switch (viewType.value) {
     case 'MusicArtist': {
-      return [getArtistApi, 'getArtists'] as const;
+      return apiRequest(getArtistApi, 'getArtists', baseParams);
     }
     case 'Person': {
-      return [getPersonApi, 'getPersons'] as const;
+      return apiRequest(getPersonApi, 'getPersons', {
+        ...baseParams,
+        personTypes: ['Actor']
+      });
     }
     case 'Genre':
     case 'MusicGenre': {
-      return [getGenreApi, 'getGenres'] as const;
+      return apiRequest(getGenreApi, 'getGenres', baseParams);
     }
     case 'Studio': {
-      return [getStudioApi, 'getStudios'] as const;
+      return apiRequest(getStudioApi, 'getStudios', baseParams);
     }
     default: {
-      return [getLibraryApi, 'getItems'] as const;
+      return apiRequest(getLibraryApi, 'getItems', {
+        ...baseParams,
+        includeItemTypes: viewType.value ? [viewType.value] : undefined,
+        sortOrder: [sortAscending.value ? SortOrder.Ascending : SortOrder.Descending],
+        sortBy: [sortBy.value ?? ItemSortBy.SortName],
+        recursive: recursive.value,
+        filters: filters.value.status,
+        genres: filters.value.genres,
+        years: filters.value.years,
+        officialRatings: filters.value.ratings,
+        hasSubtitles: filters.value.features.includes('HasSubtitles') || undefined,
+        hasTrailer: filters.value.features.includes('HasTrailer') || undefined,
+        hasSpecialFeature: filters.value.features.includes('HasSpecialFeature') || undefined,
+        hasThemeSong: filters.value.features.includes('HasThemeSong') || undefined,
+        hasThemeVideo: filters.value.features.includes('HasThemeVideo') || undefined,
+        isHd: filters.value.types.includes('isHD') || undefined,
+        is4K: filters.value.types.includes('is4K') || undefined,
+        is3D: filters.value.types.includes('is3D') || undefined
+      });
     }
   }
 });
-const api = computed(() => methods.value[0]);
-const method = computed(() => methods.value[1]);
-
-/**
- * TODO: Improve the type situation of this statement
- */
-const { loading, data: items } = await useBaseItem(api, method)(() => ({
-  parentId: parentId.value,
-  personTypes: viewType.value === 'Person' ? ['Actor'] : undefined,
-  /**
-   * The other endpoints filter the items their results belong to by it (e.g. genres of Genre items), so they'd be empty
-   */
-  includeItemTypes: viewType.value && method.value === 'getItems' ? [viewType.value] : undefined,
-  sortOrder: [sortAscending.value ? SortOrder.Ascending : SortOrder.Descending],
-  sortBy: [sortBy.value ?? 'SortName'],
-  recursive: recursive.value,
-  filters: filters.value.status,
-  genres: filters.value.genres,
-  years: filters.value.years,
-  officialRatings: filters.value.ratings,
-  hasSubtitles: filters.value.features.includes('HasSubtitles') || undefined,
-  hasTrailer: filters.value.features.includes('HasTrailer') || undefined,
-  hasSpecialFeature: filters.value.features.includes('HasSpecialFeature') || undefined,
-  hasThemeSong: filters.value.features.includes('HasThemeSong') || undefined,
-  hasThemeVideo: filters.value.features.includes('HasThemeVideo') || undefined,
-  isHd: filters.value.types.includes('isHD') || undefined,
-  is4K: filters.value.types.includes('is4K') || undefined,
-  is3D: filters.value.types.includes('is3D') || undefined,
-  limit: queryLimit.value
-}));
 
 useItemPageTitle(library);
 

@@ -6,6 +6,7 @@ import {
   computed,
   effectScope,
   getCurrentScope,
+  isRef,
   onScopeDispose,
   shallowRef,
   toValue,
@@ -19,7 +20,7 @@ import {
 } from 'vue';
 import type { IsEqual, Exact, Writable } from 'type-fest';
 import { createGlobalState } from '@vueuse/core';
-import { isArray, isAxiosError, isNil, isObj } from '@jellyfin-vue/shared/validation';
+import { isArray, isAxiosError, isFunc, isNil, isObj } from '@jellyfin-vue/shared/validation';
 import i18next from 'i18next';
 import { useLoading } from '#/composables/use-loading.ts';
 import { useSnackbar } from '#/composables/use-snackbar.ts';
@@ -28,48 +29,89 @@ import { isConnectedToServer } from '#/store/index.ts';
 import { apiEnums, apiStore } from '#/store/dbs/api/index.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
+type AnyFunc = (...args: any[]) => any;
 type ApiFactory<T> = (api: Api) => T;
 type OmittedKeys = 'fields' | 'userId' | 'enableImages' | 'enableTotalRecordCount' | 'enableImageTypes';
-type ParametersAsGetters<T extends (...args: any[]) => any> = T extends (...args: infer P) => any
-  ? { [K in keyof P]: () => BetterOmit<Writable<P[K]>, OmittedKeys> }
+type RequestArgs<F extends AnyFunc> = F extends (...args: infer P) => any
+  ? { [I in keyof P]: BetterOmit<Writable<P[I]>, OmittedKeys> }
   : never;
-type ExtractResponseDataType<T> = Awaited<T> extends AxiosResponse<infer U> ? U : never;
-type ComposableParams<T extends Record<K, (...args: any[]) => any>, K extends keyof T, U extends ParametersAsGetters<T[K]>>
-  = Exact<ParametersAsGetters<T[K]>, U>;
+type ParametersAsGetters<F extends AnyFunc> = F extends (...args: infer P) => any
+  ? { [I in keyof P]: () => BetterOmit<Writable<P[I]>, OmittedKeys> }
+  : never;
+/**
+ * The getters with the keys that the method doesn't accept typed as never (excess property protection)
+ */
+type ExactGetters<F extends AnyFunc, U> = {
+  [I in keyof U]: U[I] extends () => infer V ? () => Exact<RequestArgs<F>[I & keyof RequestArgs<F>], V> : U[I]
+};
+type ResponseData<F extends AnyFunc> = Awaited<ReturnType<F>> extends AxiosResponse<infer U> ? U : never;
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
 /**
  * If the response contains an Items (usually the *QueryResult ones) property, we return the value of Items instead of the whole response,
  * so we return the appropiate type for it. We also remove null and undefined since we already check for that
  * in the runtime logic.
  */
-type ExtractItems<T> = T extends { Items?: infer U } ? U extends (infer V)[] ? NonNullable<V>[] : never : T;
+type ExtractItems<R> = R extends { Items?: infer U } ? U extends (infer V)[] ? NonNullable<V>[] : never : R;
+/**
+ * What `useBaseItem` returns for a response of type R: BaseItemDto or BaseItemDto[]. Never if R is not BaseItemDto based.
+ */
+type BaseItemOf<R> = IsEqual<R, BaseItemDto> extends true ? BaseItemDto
+  : IsEqual<R, BaseItemDtoQueryResult> extends true ? BaseItemDto[]
+    : IsEqual<R, BaseItemDto[]> extends true ? BaseItemDto[]
+      : never;
+/**
+ * Members of the union R that `useBaseItem` can't handle, and members that `useApi` can't handle
+ */
+type NotBaseItem<R> = R extends unknown ? [BaseItemOf<R>] extends [never] ? R : never : never;
+type OfBaseItem<R> = R extends unknown ? [BaseItemOf<R>] extends [never] ? never : R : never;
+/**
+ * The data that `useBaseItem` / `useApi` return for the response type R.
+ * R is an union when the request getter returns requests to different endpoints: every member is mapped,
+ * and the data is never if any of them can't be handled by the composable.
+ */
+type BaseItemData<R> = [NotBaseItem<R>] extends [never] ? R extends unknown ? BaseItemOf<R> : never : never;
+type ApiData<R> = [OfBaseItem<R>] extends [never] ? R extends unknown ? ExtractItems<R> : never : never;
 
 /**
- * If response.data is BaseItemDto or BaseItemDto[], returns it. Otherwise, returns never.
+ * Brand of the response data type of an ApiRequest. It only exists at the type level.
  */
-type ExtractBaseItemDtoResponse<T>
-  = IsEqual<ExtractResponseDataType<T>, BaseItemDto> extends true ? BaseItemDto
-    : IsEqual<ExtractResponseDataType<T>, BaseItemDtoQueryResult> extends true ? BaseItemDto[]
-      : IsEqual<ExtractResponseDataType<T>, BaseItemDto[]> extends true ? BaseItemDto[]
-        : never;
-/**
- * If response.data is BaseItemDto or BaseItemDto[], returns never. Otherwise, returns the data type.
- */
-type ExtractResponseType<T>
-  = IsEqual<ExtractResponseDataType<T>, BaseItemDto> extends true ? never
-    : IsEqual<ExtractResponseDataType<T>, BaseItemDtoQueryResult> extends true ? never
-      : IsEqual<ExtractResponseDataType<T>, BaseItemDto[]> extends true ? never
-        : ExtractItems<ExtractResponseDataType<T>>;
-
-type ReturnData<T extends Record<K, (...args: any[]) => any>, K extends keyof T, J extends boolean>
-  = J extends true ? ExtractBaseItemDtoResponse<ReturnType<T[K]>> : ExtractResponseType<ReturnType<T[K]>>;
+declare const responseData: unique symbol;
 
 /**
- * A request to an API method
+ * A request to an API method, built with {@link apiRequest}
  */
-interface ApiRequest {
+export interface ApiRequest<R = unknown> {
   readonly api: ApiFactory<unknown>;
   readonly method: PropertyKey;
   readonly args: readonly unknown[];
+  /**
+   * The type of the response's data. Never present at runtime
+   */
+  readonly [responseData]?: R;
+}
+
+type RequestData<Q> = Q extends ApiRequest<infer R> ? R : never;
+
+/**
+ * Builds a request to an API method, checking its arguments against the method's parameters
+ * (except the ones that the composables always set, see `OmittedKeys`).
+ *
+ * Meant to be returned from the request getter of {@link useBaseItem} and {@link useApi}
+ * when the endpoint itself depends on reactive state:
+ *
+ * ```ts
+ * const { data } = await useBaseItem(() => isPerson.value
+ *   ? apiRequest(getPersonApi, 'getPersons', { parentId: id.value })
+ *   : apiRequest(getLibraryApi, 'getItems', { parentId: id.value, recursive: true }));
+ * ```
+ */
+export function apiRequest<T extends Record<K, AnyFunc>, K extends keyof T>(
+  api: ApiFactory<T>,
+  method: K,
+  ...args: RequestArgs<T[K]>
+): ApiRequest<ResponseData<T[K]>> {
+  return { api, method, args };
 }
 
 interface ReturnPayload<D> {
@@ -637,6 +679,19 @@ function curriedRequest(
 }
 
 /**
+ * Whether the composable was invoked as `(requestGetter, ops?)`. In the curried form `(api, methodName, ops?)`
+ * (it returns a function that takes the parameter getters) the second parameter is the method (a string, a ref
+ * or a getter) and `api` takes the SDK's Api as parameter.
+ */
+function isRequestForm(params: unknown[]): params is [() => ApiRequest | undefined, BaseItemComposableOps?] {
+  const [first, second] = params;
+
+  return isFunc(first)
+    && params.length <= 2
+    && (isNil(second) ? first.length === 0 : isObj(second) && !isRef(second));
+}
+
+/**
  * Reactively performs item requests to the API:
  *
  * - When the request (its endpoint, method or parameters) changes, it's performed again (once, even if several of them
@@ -660,6 +715,8 @@ function curriedRequest(
  * }));
  * ```
  *
+ * When the endpoint itself depends on reactive state, a getter that returns {@link apiRequest}'s can be passed instead.
+ *
  * Caveats:
  * - If not used inside a component's script setup area (or in any Vue's effectScope) and without `ops.signal`, changing parameters will not be reactive.
  * This is done in order to avoid memory leaks.
@@ -671,7 +728,7 @@ function curriedRequest(
  * This forces you to have the correct logic and successful responses in normal conditions.
  * If the user has lost the internet connection, for example, it won't be redirected to the new page's component,
  * since it will never mount, and that's what we want! (so the user can only navigate data he has already acquired).
- * This will not happen if either ``api`` or ``methodName`` are set undefined, so
+ * This will not happen if either ``api`` or ``methodName`` are set undefined (or the request getter returns undefined), so
  * you can use that composable invokation after mount (like in LikeButton component).
  * - Aborting `ops.signal` disposes the instance like unmounting its component does: the request in progress is cancelled,
  * the queued ones are discarded and the data isn't updated anymore (a pending promise stays pending).
@@ -691,13 +748,23 @@ function curriedRequest(
  * @returns data  - The BaseItemDto or BaseItemDto[] that was requested.
  * @returns loading - A boolean ref that indicates if the request is in progress. Undefined if there was an error
  */
-export function useBaseItem<T extends Record<K, (...args: any[]) => any>, K extends keyof T, U extends ParametersAsGetters<T[K]>>(
-  api: MaybeRef<((api: Api) => T) | undefined>,
+export function useBaseItem<Q extends ApiRequest>(
+  request: () => Q | undefined,
+  ops?: BaseItemComposableOps
+): Promise<ReturnPayload<BaseItemData<RequestData<Q>>>>;
+export function useBaseItem<T extends Record<K, AnyFunc>, K extends keyof T>(
+  api: MaybeRef<ApiFactory<T> | undefined>,
   methodName: MaybeRefOrGetter<K | undefined>,
   ops?: BaseItemComposableOps
-): (this: any, ...args: ComposableParams<T, K, U>) => Promise<ReturnPayload<ReturnData<T, K, true>>> {
-  return async (...getters: (() => unknown)[]) =>
-    useRequest(true, curriedRequest(api, methodName, getters), ops) as Promise<ReturnPayload<ReturnData<T, K, true>>>;
+): <U extends ParametersAsGetters<T[K]>>(...args: U & ExactGetters<T[K], U>) => Promise<ReturnPayload<BaseItemData<ResponseData<T[K]>>>>;
+export function useBaseItem(...params: unknown[]): unknown {
+  if (isRequestForm(params)) {
+    return useRequest(true, params[0], params[1]);
+  }
+
+  const [api, methodName, ops] = params as [ApiFactory<unknown> | undefined, MaybeRefOrGetter<PropertyKey | undefined>, BaseItemComposableOps?];
+
+  return async (...getters: (() => unknown)[]) => useRequest(true, curriedRequest(api, methodName, getters), ops);
 }
 
 /**
@@ -725,6 +792,8 @@ export function useBaseItem<T extends Record<K, (...args: any[]) => any>, K exte
  * }));
  * ```
  *
+ * When the endpoint itself depends on reactive state, a getter that returns {@link apiRequest}'s can be passed instead.
+ *
  * Caveats:
  * - If not used inside a component's script setup area (or in any Vue's effectScope) and without `ops.signal`, changing parameters will not be reactive.
  * This is done in order to avoid memory leaks.
@@ -737,7 +806,7 @@ export function useBaseItem<T extends Record<K, (...args: any[]) => any>, K exte
  * This forces you to have the correct logic and successful responses in normal conditions.
  * If the user has lost the internet connection, for example, it won't be redirected to the new page's component,
  * since it will never mount, and that's what we want! (so the user can only navigate data he has already acquired).
- * This will not happen if either ``api`` or ``methodName`` are set undefined, so
+ * This will not happen if either ``api`` or ``methodName`` are set undefined (or the request getter returns undefined), so
  * you can use that composable invokation after mount (like in LikeButton component).
  * - Aborting `ops.signal` disposes the instance like unmounting its component does: the queued requests are discarded
  * and the data isn't updated anymore (a request already sent still reaches the server; a pending promise stays pending).
@@ -756,13 +825,21 @@ export function useBaseItem<T extends Record<K, (...args: any[]) => any>, K exte
  * @returns data  - The request data.
  * @returns loading - A boolean ref that indicates if the request is in progress. Undefined if there was an error
  */
-export function useApi<T extends Record<K, (...args: any[]) => any>, K extends keyof T, U extends ParametersAsGetters<T[K]>>(
-  api: MaybeRef<((api: Api) => T) | undefined>,
+export function useApi<Q extends ApiRequest>(
+  request: () => Q | undefined,
+  ops?: ComposableOps
+): Promise<ReturnPayload<ApiData<RequestData<Q>>>>;
+export function useApi<T extends Record<K, AnyFunc>, K extends keyof T>(
+  api: MaybeRef<ApiFactory<T> | undefined>,
   methodName: MaybeRefOrGetter<K | undefined>,
   ops?: ComposableOps
-): (this: any, ...args: ComposableParams<T, K, U>) => Promise<ReturnPayload<ReturnData<T, K, false>>> {
-  return async (...getters: (() => unknown)[]) =>
-    useRequest(false, curriedRequest(api, methodName, getters), ops) as Promise<ReturnPayload<ReturnData<T, K, false>>>;
-}
+): <U extends ParametersAsGetters<T[K]>>(...args: U & ExactGetters<T[K], U>) => Promise<ReturnPayload<ApiData<ResponseData<T[K]>>>>;
+export function useApi(...params: unknown[]): unknown {
+  if (isRequestForm(params)) {
+    return useRequest(false, params[0], params[1]);
+  }
 
-/* eslint-enable @typescript-eslint/no-explicit-any */
+  const [api, methodName, ops] = params as [ApiFactory<unknown> | undefined, MaybeRefOrGetter<PropertyKey | undefined>, ComposableOps?];
+
+  return async (...getters: (() => unknown)[]) => useRequest(false, curriedRequest(api, methodName, getters), ops);
+}
