@@ -203,7 +203,10 @@ const method = computed(() => methods.value[1]);
 const { loading, data: items } = await useBaseItem(api, method)(() => ({
   parentId: parentId.value,
   personTypes: viewType.value === 'Person' ? ['Actor'] : undefined,
-  includeItemTypes: viewType.value ? [viewType.value] : undefined,
+  /**
+   * The other endpoints filter the items their results belong to by it (e.g. genres of Genre items), so they'd be empty
+   */
+  includeItemTypes: viewType.value && method.value === 'getItems' ? [viewType.value] : undefined,
   sortOrder: [sortAscending.value ? SortOrder.Ascending : SortOrder.Descending],
   sortBy: [sortBy.value ?? 'SortName'],
   recursive: recursive.value,
