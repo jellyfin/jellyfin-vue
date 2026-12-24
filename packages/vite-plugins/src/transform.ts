@@ -21,7 +21,10 @@ export function JMonorepo(path: string, inputAttrs: Record<string, Record<string
       root: path,
       cacheDir: findUpSync(join(path, 'node_modules'), { type: 'directory' }),
       build: {
-        emptyOutDir: true
+        emptyOutDir: true,
+        rolldownOptions: {
+          cwd: path
+        }
       }
     }),
     configResolved(config) {

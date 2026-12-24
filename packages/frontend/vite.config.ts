@@ -32,6 +32,8 @@ export default defineConfig({
       caseSensitive: false,
       dts: resolve(import.meta.dirname, 'types/global/routes.d.ts'),
       importMode: 'sync',
+      // TODO: Remove after https://github.com/vuejs/router/pull/3082 is merged
+      root: import.meta.dirname,
       routeBlockLang: 'yaml',
       routesFolder: [
         {
@@ -88,7 +90,7 @@ export default defineConfig({
       nonStandard: {
         deepSelectorCombinator: true
       },
-      targets: browserslistToTargets(browserslist())
+      targets: browserslistToTargets(browserslist(undefined, { path: import.meta.dirname }))
     }
   },
   preview: {
