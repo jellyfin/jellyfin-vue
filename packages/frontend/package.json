@@ -31,7 +31,7 @@
     "defaults and supports es6-module"
   ],
   "dependencies": {
-    "@fontsource-variable/figtree": "5.3.1",
+    "@fontsource-variable/figtree": "6.0.0",
     "@iconify/json": "2.2.573",
     "@jellyfin-vue/i18n": "workspace:*",
     "@jellyfin-vue/shared": "workspace:*",

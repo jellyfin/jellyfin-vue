@@ -259,7 +259,7 @@ snapshots:
 		"packages/frontend": {
 			"name": "@jellyfin-vue/frontend",
 			"dependencies": {
-				"@fontsource-variable/figtree": "5.3.1",
+				"@fontsource-variable/figtree": "6.0.0",
 				"@iconify/json": "2.2.573",
 				"@jellyfin-vue/i18n": "workspace:*",
 				"@jellyfin-vue/shared": "workspace:*",
@@ -1323,9 +1323,9 @@ snapshots:
 			},
 		},
 
-		"@fontsource-variable/figtree@5.3.1": {
-			"resolution": {"tarball": "https://registry.npmjs.org/@fontsource-variable/figtree/-/figtree-5.3.1.tgz"},
-			"integrity": "sha512-TIXA8zIYPrUg5Vk3dNvKxRcQdUxx8rXs4UWPg6/YCb1C5WhxQjsVc9KUMRAtyjiD1+Q7MZi13/34AbGTJWkiLw==",
+		"@fontsource-variable/figtree@6.0.0": {
+			"resolution": {"tarball": "https://registry.npmjs.org/@fontsource-variable/figtree/-/figtree-6.0.0.tgz"},
+			"integrity": "sha512-fJjZUuNjKa3b/zyJzZC6+47M28sVtfJbaQjHziDSazPwhd+YpV9M967ygkPwVSvm6KHoZWBLG1aOruprrYh2Iw==",
 		},
 
 		"@humanfs/core@0.19.2": {
