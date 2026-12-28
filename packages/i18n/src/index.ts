@@ -16,8 +16,7 @@ await i18next
     type: 'backend',
     callbackApi: false,
     init: NOOP,
-    // eslint-disable-next-line @typescript-eslint/no-misused-promises -- i18next's types declare read() as void, but callbackApi: false accepts a promise
-    read: async (language: string) => {
+    read: async (language) => {
       const loadFn = resources[language];
 
       if (!loadFn) {
