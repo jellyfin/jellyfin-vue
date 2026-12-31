@@ -305,7 +305,7 @@
   "playingFrom": "Spelar från {{item}}",
   "playingItemInShuffle": "Spelar {{item}} i shuffle",
   "playinginShuffle": "Spelar i shuffle",
-  "plugins": "Plugins",
+  "plugins": "Insticksmoduler",
   "pluginsSettingsDescription": "Lägg till och konfigurera nya funktioner för den här servern",
   "positionFromBottom": "Position från botten",
   "poweredByJellyfin": "Den här servern drivs av Jellyfin",
