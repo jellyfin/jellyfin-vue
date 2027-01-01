@@ -71,6 +71,15 @@ export const defaultConfig = defineConfig<Theme>({
    * JTransition builds the class of its transition at runtime, from the name: every one is generated
    */
   safelist: Object.keys(transitions).map(name => `!uno-transition-${name}`),
+  preflights: [
+    {
+      /**
+       * Not inherited: only the element that sets it (the pages, in RouteTransition) takes the longer duration; the
+       * transitions inside it keep the default one.
+       */
+      getCSS: () => '@property --j-transition-duration { syntax: "*"; inherits: false; }'
+    }
+  ],
   content: {
     pipeline: {
       include: [
@@ -109,14 +118,14 @@ export const defaultConfig = defineConfig<Theme>({
            * display and overlay only transition on popovers (with transition-behavior: allow-discrete)
            */
           'transition-property': 'opacity, translate, scale, rotate, display, overlay',
-          'transition-duration': theme.default?.transition?.duration,
+          'transition-duration': `var(--j-transition-duration, ${theme.default?.transition?.duration})`,
           'transition-timing-function': 'var(--j-transition-timing)'
         };
       },
       { prefix: 'uno-' }
     ],
     ['uno-transition-hidden', hiddenState],
-    ['uno-duration-default', { 'transition-duration': 'var(--j-theme-transition-duration)' }],
+    ['uno-duration-default', { 'transition-duration': 'var(--j-theme-transition-duration-short)' }],
     [
       /^bg-scrim-to-([trbl])-([^/]+)(?:\/(\d+))?$/,
       ([, direction, color, opacity = '100']) => {
@@ -167,7 +176,7 @@ export const defaultConfig = defineConfig<Theme>({
   theme: {
     default: {
       transition: {
-        duration: 'var(--j-theme-transition-duration)'
+        duration: 'var(--j-theme-transition-duration-short)'
       }
     }
   },

@@ -5,7 +5,7 @@
     <Suspense :suspensible="!root">
       <div
         :key="root ? route.matched[0]?.name : route.name"
-        class="uno-h-full"
+        class="uno-h-full uno-[--j-transition-duration:var(--j-theme-transition-duration)]"
         :class="{ 'uno-flex uno-flex-col uno-grow-1': root }">
         <Component :is="comp">
           <RouterView

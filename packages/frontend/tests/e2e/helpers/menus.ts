@@ -78,3 +78,129 @@ export async function openMenu(page: Page, button: Locator) {
 
   return menu;
 }
+
+/**
+ * What {@link recordMenuAnimations} keeps of an animation a popover started (with `Element.animate`)
+ */
+export interface PopoverAnimation {
+  /** The popover's id */
+  id: string;
+  /** The animation's keyframes, as the browser resolves them */
+  keyframes: ComputedKeyframe[];
+  /** The animation's timing, as the browser resolves it */
+  timing: EffectTiming;
+  /** The popover's transform origin when the animation started */
+  transformOrigin: string;
+  /** The popover's layout box when it started, without the transform: its offset box (whole pixels), in the window's coordinates */
+  layout: { x: number; y: number; width: number; height: number };
+  /** The box of the popover's invoker (or else of its anchor's element), when the animation started */
+  activator?: { x: number; y: number; width: number; height: number };
+  /** When it started, in the page's time (`performance.now()`) */
+  startedAt: number;
+  /** When it finished, in the page's time; nothing while it runs or if it was cancelled */
+  finishedAt?: number;
+}
+
+/**
+ * What {@link recordMenuAnimations} keeps of a transition that ran on a popover
+ */
+export interface PopoverTransition {
+  id: string;
+  property: string;
+  /** When it started (`transitionrun`), in the page's time (`performance.now()`) */
+  startedAt: number;
+}
+
+export interface MenuRecords {
+  animations: PopoverAnimation[];
+  transitions: PopoverTransition[];
+}
+
+const recordsKey = '__e2eMenuRecords';
+
+/**
+ * Starts keeping what the popovers of the page animate: each animation they start with `Element.animate` (with its
+ * keyframes, timing, and the boxes the menu and its button had at that moment) and each CSS transition that runs on them.
+ * It works from now on, and on the pages the page loads later. Read them with {@link menuRecords}.
+ * @param page - A page of the app
+ */
+export async function recordMenuAnimations(page: Page) {
+  const install = (key: string) => {
+    if (Object.hasOwn(globalThis, key)) {
+      return;
+    }
+
+    const records: MenuRecords = { animations: [], transitions: [] };
+    const box = (element: Element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+
+      return { x, y, width, height };
+    };
+    const finished = async (animation: Animation, record: PopoverAnimation) => {
+      try {
+        await animation.finished;
+        record.finishedAt = performance.now();
+      } catch {
+        // A cancelled animation never finishes
+      }
+    };
+
+    const original: Element['animate'] = Reflect.get(Element.prototype, 'animate');
+
+    Object.defineProperty(globalThis, key, { value: records });
+    Element.prototype.animate = new Proxy(original, {
+      apply(animate, element: Element, args: Parameters<Element['animate']>) {
+        const animation: Animation = Reflect.apply(animate, element, args);
+
+        if (element instanceof HTMLElement && element.matches('[popover]')) {
+          const anchor = element.style.getPropertyValue('position-anchor');
+          const activator = document.querySelector(`[commandfor="${CSS.escape(element.id)}"]`)
+            ?? (anchor ? [...document.querySelectorAll<HTMLElement>('*')].find(candidate => candidate.style.getPropertyValue('anchor-name') === anchor) : undefined);
+          const record: PopoverAnimation = {
+            id: element.id,
+            keyframes: (animation.effect as KeyframeEffect).getKeyframes(),
+            timing: (animation.effect as KeyframeEffect).getTiming(),
+            transformOrigin: getComputedStyle(element).transformOrigin,
+            layout: { x: element.offsetLeft, y: element.offsetTop, width: element.offsetWidth, height: element.offsetHeight },
+            activator: activator ? box(activator) : undefined,
+            startedAt: performance.now()
+          };
+
+          records.animations.push(record);
+          void finished(animation, record);
+        }
+
+        return animation;
+      }
+    });
+    document.addEventListener('transitionrun', (event) => {
+      if (event.target instanceof HTMLElement && event.target.matches('[popover]')) {
+        records.transitions.push({ id: event.target.id, property: event.propertyName, startedAt: performance.now() });
+      }
+    }, { capture: true });
+  };
+
+  await page.addInitScript(install, recordsKey);
+  await page.evaluate(install, recordsKey);
+}
+
+/**
+ * What {@link recordMenuAnimations} has kept since the page loaded (or since {@link clearMenuRecords})
+ * @param page - A page of the app
+ */
+export async function menuRecords(page: Page) {
+  return await page.evaluate(key => (globalThis as unknown as Record<string, MenuRecords>)[key]!, recordsKey);
+}
+
+/**
+ * Forgets what {@link recordMenuAnimations} has kept, to read only what follows
+ * @param page - A page of the app
+ */
+export async function clearMenuRecords(page: Page) {
+  await page.evaluate((key) => {
+    const records = (globalThis as unknown as Record<string, MenuRecords>)[key]!;
+
+    records.animations.length = 0;
+    records.transitions.length = 0;
+  }, recordsKey);
+}

@@ -15,6 +15,7 @@
       </template>
         --j-font-family: '{{ theme.typography }}';
         --j-theme-transition-duration: {{ theme.transitionDuration }}s;
+        --j-theme-transition-duration-short: {{ theme.transitionDuration / 2 }}s;
         --j-border-opacity: 0.12;
         --j-border-color: 255, 255, 255;
         color-scheme: {{ theme.isDark ? 'dark' : 'light' }} only;
@@ -42,6 +43,9 @@ const { theme, loading } = defineProps<{
       light: Record<ColorPalette, string>;
     };
     typography: string;
+    /**
+     * Duration of the page transitions, in seconds. Every other transition takes half of it, so it feels quicker.
+     */
     transitionDuration: number;
   };
   loading: boolean;
