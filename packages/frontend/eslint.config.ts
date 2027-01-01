@@ -6,7 +6,7 @@ export default defineConfig([
   ...getBaseConfig(pkg.name),
   ...getTSVueConfig(true, import.meta.dirname),
   ...unocss,
-  ...getNodeFiles(),
+  ...getNodeFiles(['*.config.*', 'scripts/**/*.ts', 'tests/e2e/**/*.ts']),
   ...getWorkerFiles(),
   {
     name: '(@jellyfin-vue/frontend) Ignored files',

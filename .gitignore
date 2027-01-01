@@ -76,6 +76,10 @@ packages/frontend/dist
 # vuepress build output
 .vuepress/dist
 
+# Playwright's results and report of the last run
+test-results
+playwright-report
+
 # Serverless directories
 .serverless
 

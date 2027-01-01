@@ -17,12 +17,16 @@ dedupeDirectDeps: true
 
 allowBuilds:
   '@skirtle/vue-vnode-utils': false
+  cpu-features: false
   esbuild: true
   pnpm: true
+  protobufjs: false
+  ssh2: false
   unrs-resolver: true
 
 catalogs:
   runtime:
+    '@jellyfin/sdk': 1.0.2
     vue: 3.5.48
     '@vue/shared': 3.5.48
     '@vueuse/core': 15.1.0
@@ -35,4 +39,5 @@ catalogs:
     '@playwright/test': 1.66.1
     find-up-simple: 1.0.1
     get-port-please: 3.2.0
+    testcontainers: 12.2.4
     unplugin-vue-components: 32.1.0
