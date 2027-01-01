@@ -43,6 +43,11 @@ interface TestFixtures {
    * or (with `wizard: false`) one whose startup wizard was not run
    */
   ownServer: (options?: { wizard?: boolean }) => Promise<OwnServer>;
+  /**
+   * A page of the app signed in as the test's user, in a browser of the test's own that plays into the worker's
+   * PulseAudio server. A user's machine has an audio server, and so does the browser of this page.
+   */
+  audio: Page;
 }
 
 /**
@@ -58,6 +63,14 @@ function findItem(items: BaseItemDto[], id: MediaId) {
   }
 
   return item;
+}
+
+/**
+ * The environment of this process, for a browser that gets some variables besides it (Playwright gives a browser
+ * either its own environment or this one)
+ */
+function environment() {
+  return Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined));
 }
 
 export const test = base.extend<TestFixtures, WorkerFixtures>({
@@ -100,6 +113,27 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     if (!page.isClosed()) {
       await page.unrouteAll({ behavior: 'ignoreErrors' });
     }
+  },
+  audio: async ({ playwright, browserName, launchOptions, channel, headless, baseURL, locale, server, user }, use, testInfo) => {
+    const { pulse } = workerSetup(testInfo.parallelIndex);
+    const browser = await playwright[browserName].launch({
+      ...launchOptions,
+      channel,
+      headless,
+      env: { ...environment(), PULSE_SERVER: pulse.server },
+      // Playwright mutes Chromium's output by default
+      ignoreDefaultArgs: ['--mute-audio']
+    });
+    const page = await (await browser.newContext({ baseURL, locale })).newPage();
+
+    await signIn(page, server.url, user);
+    await use(page);
+
+    if (!page.isClosed()) {
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+    }
+
+    await browser.close();
   },
   ownServer: async ({}, use, testInfo) => {
     const { runId, archive } = runSetup();

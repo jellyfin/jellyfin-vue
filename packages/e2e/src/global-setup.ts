@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FullConfig } from '@playwright/test';
+import { buildPulseImage, startPulse } from './audio/pulse.ts';
 import { exportMedia, generateFiles } from './media/generate.ts';
 import { media } from './media/recipes.ts';
 import { apiContext, completeWizard, pullServerImage, saveRunLogs, startNetworkHost, startServer } from './server/jellyfin.ts';
@@ -12,9 +13,9 @@ import { handOver, type WorkerSetup } from './workers.ts';
 /**
  * Starts what the run needs in Docker: it generates the run's media once, with the server's own ffmpeg, into an
  * archive that every server of the run receives, and gives each worker a Jellyfin server of its own with that media
- * (no two tests share a server's state at the same time) and a network for the servers it starts for tests. Returns
- * the teardown, which keeps each container's output beside Playwright's results; testcontainers removes the
- * containers when the run ends.
+ * (no two tests share a server's state at the same time), a network for the servers it starts for tests and a
+ * PulseAudio server. Returns the teardown, which keeps each container's
+ * output beside Playwright's results; testcontainers removes the containers when the run ends.
  *
  * Every container with a network of its own starts and stops here, while no browser exists: Docker's bridge network
  * connects each container through a network interface of its own, and Chromium fails every request still waiting for
@@ -37,11 +38,11 @@ export default async function globalSetup(config: FullConfig) {
   };
 
   try {
-    await pullServerImage();
+    await Promise.all([pullServerImage(), buildPulseImage()]);
 
     const [source, started] = await Promise.all([
       startServer(runId),
-      Promise.all(Array.from({ length: config.workers }, async () => await Promise.all([startServer(runId), startNetworkHost(runId)])))
+      Promise.all(Array.from({ length: config.workers }, async () => await Promise.all([startServer(runId), startNetworkHost(runId), startPulse(runId)])))
     ]);
     const admin = await completeWizard(source.url);
     const api = await apiContext(source.url, admin.token, admin.deviceId);
@@ -55,9 +56,10 @@ export default async function globalSetup(config: FullConfig) {
     await exportMedia(source.container, archive);
     await source.container.stop();
 
-    const workers = await Promise.all(started.map(async ([server, testServerHost]): Promise<WorkerSetup> => ({
+    const workers = await Promise.all(started.map(async ([server, testServerHost, pulse]): Promise<WorkerSetup> => ({
       server: { url: server.url, containerId: server.containerId, admin: await setUpServer(server, archive) },
-      testServerHost
+      testServerHost,
+      pulse
     })));
 
     handOver({ runId, archive, workers });

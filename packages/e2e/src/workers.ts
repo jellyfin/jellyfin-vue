@@ -1,6 +1,7 @@
 /**
  * What the global setup started for the workers, handed to them through the environment they inherit
  */
+import type { Pulse } from './audio/pulse.ts';
 import type { NetworkHost } from './server/jellyfin.ts';
 import type { Administrator } from './server/prepare.ts';
 
@@ -11,6 +12,7 @@ import type { Administrator } from './server/prepare.ts';
 export interface WorkerSetup {
   server: { url: string; containerId: string; admin: Administrator };
   testServerHost: NetworkHost;
+  pulse: Pulse;
 }
 
 interface RunSetup {
