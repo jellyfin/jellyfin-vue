@@ -6,7 +6,19 @@
   <JSlot v-bind="{ ...$attrs, ...activatorProps }">
     <slot />
   </JSlot>
-  <!-- Programmatic path only: the explicit anchor at `point`, the size of the pointer's contact. It only anchors: it lets the next click at the same spot through. -->
+  <!--
+    Programmatic path only: the explicit anchor at `point`, the size of the pointer's contact. It only anchors: it lets the next click at the same spot through.
+
+    Engine deviation: WebKit 27.2 (Playwright's build 2413; no WebKit bug is filed, related: https://bugs.webkit.org/show_bug.cgi?id=289743, comment 4).
+    - Spec: css-anchor-position-1, "position-visibility": an anchor is clipped by an intervening box when it has no
+      intersection with the clip, and a zero-area anchor inside the clip isn't clipped.
+    - Observed: WebKit takes a zero-area anchor inside a clipping box (the card's `contain: strict`, the queue's
+      scroller) as clipped and force-hides the menu: it isn't painted and takes no clicks. Chromium 161 and Firefox 162
+      paint it.
+    - Workaround: the point has the size of the pointer's contact, never 0 (the `point` prop).
+    - Removal: when WebKit paints the menu of a zero-area anchor inside a clip. The e2e canary test "WebKit hides a
+      popover anchored to a zero-area anchor inside a clipping box" turns red then.
+  -->
   <span
     v-if="point"
     ref="pointRef"

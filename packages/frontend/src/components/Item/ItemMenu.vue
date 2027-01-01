@@ -1,21 +1,22 @@
 <template>
-  <VBtn
+  <JMenu
     v-if="options.length"
-    :variant="outlined ? 'outlined' : undefined"
-    icon
-    size="small"
-    @click.stop.prevent="onActivatorClick"
-    @contextmenu.stop.prevent="onRightClick">
-    <JIcon class="i-mdi:dots-vertical" />
-    <VMenu
-      v-model="show"
-      :persistent="false"
-      close-on-content-click
-      close-on-back
-      :z-index="zIndex"
-      scroll-strategy="close"
-      location="top">
-      <VList nav>
+    ref="menu"
+    v-model="show"
+    :point
+    position="top">
+    <VBtn
+      :variant="outlined ? 'outlined' : undefined"
+      icon
+      size="small"
+      @click.stop="onActivatorClick"
+      @contextmenu.stop.prevent="onRightClick">
+      <JIcon class="i-mdi:dots-vertical" />
+    </VBtn>
+    <template #content>
+      <VList
+        nav
+        v-bind="{ autofocus: true }">
         <template v-for="(section, index1) in options">
           <VDivider
             v-if="section.length && index1 > 0"
@@ -35,8 +36,8 @@
           </VListItem>
         </template>
       </VList>
-    </VMenu>
-  </VBtn>
+    </template>
+  </JMenu>
   <MetadataEditorDialog
     v-if="metadataDialog && itemId"
     :item-id="itemId"
@@ -59,7 +60,7 @@
 <script lang="ts">
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client';
 import { useClipboard, useEventListener } from '@vueuse/core';
-import { computed, getCurrentInstance, onMounted, shallowRef, useId, watch } from 'vue';
+import { computed, getCurrentInstance, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
 import { useTranslation } from 'i18next-vue';
 import { useRoute, useRouter } from 'vue-router';
 import { isNil, isStr } from '@jellyfin-vue/shared/validation';
@@ -86,18 +87,12 @@ interface MenuOption {
   action: () => void;
   disabled?: boolean;
 }
-
-/**
- * SHARED STATE ACROSS ALL THE COMPONENT INSTANCES
- */
-const openMenu = shallowRef<string>();
 </script>
 
 <script setup lang="ts">
-const { item, outlined, zIndex = 1000, queue, mediaSourceIndex } = defineProps<{
+const { item, outlined, queue, mediaSourceIndex } = defineProps<{
   item: BaseItemDto;
   outlined?: boolean;
-  zIndex?: number;
   queue?: boolean;
   mediaSourceIndex?: number;
 }>();
@@ -108,29 +103,26 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useTranslation();
-const instanceId = useId();
 const router = useRouter();
 const route = useRoute();
 
 const parent = getCurrentInstance()?.parent;
+const menu = useTemplateRef('menu');
+
 /**
- * Ensure only one item menu is always open at a time, regardless if there are duplicated ones in
- * the same screen
+ * An entry that opens a dialog closes the whole chain of open menus first (like the queue the item menu is open in)
  */
-const show = computed({
-  get: () => instanceId === openMenu.value,
-  set(newVal: boolean) {
-    openMenu.value = newVal ? instanceId : undefined;
-  }
-});
+function closeMenus(): void {
+  menu.value?.closeChain();
+}
+const show = shallowRef(false);
 
 const itemId = computed(
   () => getItemIdFromSourceIndex(
     item, mediaSourceIndex
   )
 );
-const positionX = shallowRef<number | undefined>();
-const positionY = shallowRef<number | undefined>();
+const point = shallowRef<{ x: number; y: number; width: number; height: number; buttons: number }>();
 const metadataDialog = shallowRef(false);
 const refreshDialog = shallowRef(false);
 const identifyItemDialog = shallowRef(false);
@@ -250,6 +242,7 @@ const mediaInfoAction = {
   title: t('mediaInfo'),
   icon: 'i-mdi:information',
   action: (): void => {
+    closeMenus();
     mediaInfoDialog.value = true;
   }
 };
@@ -257,6 +250,7 @@ const refreshAction = {
   title: t('refreshMetadata'),
   icon: 'i-mdi:refresh',
   action: (): void => {
+    closeMenus();
     refreshDialog.value = true;
   },
   disabled: isItemRefreshing.value
@@ -265,6 +259,7 @@ const editMetadataAction = {
   title: t('editMetadata'),
   icon: 'i-mdi:pencil-outline',
   action: (): void => {
+    closeMenus();
     metadataDialog.value = true;
   }
 };
@@ -272,6 +267,7 @@ const deleteItemAction = {
   title: t('deleteItem'),
   icon: 'i-mdi:delete',
   action: async (): Promise<void> => {
+    closeMenus();
     await useConfirmDialog(
       async () => {
         if (!itemId.value) {
@@ -303,6 +299,7 @@ const identifyItemAction = {
   title: t('identify'),
   icon: 'i-mdi:cloud-search',
   action: (): void => {
+    closeMenus();
     identifyItemDialog.value = true;
   }
 };
@@ -350,6 +347,10 @@ const copyDownloadURLAction = {
         await clipboard.copy(txt);
         useSnackbar(t('clipboardSuccess'), 'success');
       };
+
+      if (text && !isStr(streamUrls)) {
+        closeMenus();
+      }
 
       if (text) {
         await (isStr(streamUrls)
@@ -487,22 +488,40 @@ const options = computed(() => {
 });
 
 /**
- * Right click handler for button or parent element
+ * The browser's default size of a pointer's contact: the fallback for a contextmenu event that's a plain MouseEvent
+ * (like the one a keyboard opens it with), which has none
  */
-function onRightClick(e: PointerEvent): void {
+const defaultContact = new PointerEvent('');
+
+/**
+ * Right click handler for button or parent element. A right click while the menu is open only closes it: moving the
+ * point first would move the closing menu.
+ */
+function onRightClick(e: MouseEvent | PointerEvent): void {
   e.stopPropagation();
   e.preventDefault();
-  positionX.value = e.clientX;
-  positionY.value = e.clientY;
-  show.value = !show.value;
+
+  if (show.value) {
+    show.value = false;
+
+    return;
+  }
+
+  point.value = {
+    x: e.clientX,
+    y: e.clientY,
+    width: ('width' in e && e.width) || defaultContact.width,
+    height: ('height' in e && e.height) || defaultContact.height,
+    buttons: e.buttons
+  };
+  show.value = true;
 }
 
 /**
  * Handle left click using the item menu button
  */
 function onActivatorClick(): void {
-  positionX.value = undefined;
-  positionY.value = undefined;
+  point.value = undefined;
 }
 
 onMounted(() => {

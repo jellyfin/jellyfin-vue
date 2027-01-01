@@ -2,18 +2,19 @@
   <JTooltip
     position="top"
     :text="$t('queue')">
-    <VBtn
-      icon
-      class="uno-self-center">
-      <JIcon class="i-mdi:playlist-play" />
-      <VMenu
-        v-model="menuModel"
-        :close-on-content-click="closeOnClick"
-        :transition="'slide-y-transition'"
-        :width="listWidth"
-        location="top">
-        <VCard>
-          <VList>
+    <JMenu
+      v-model="menuModel"
+      :close-on-content-click="closeOnClick"
+      position="top"
+      transition="slide-y">
+      <VBtn
+        icon
+        class="uno-self-center">
+        <JIcon class="i-mdi:playlist-play" />
+      </VBtn>
+      <template #content>
+        <VCard :width="listWidth">
+          <VList v-bind="{ autofocus: true }">
             <VListItem :title="sourceText">
               <template #prepend>
                 <VAvatar>
@@ -36,7 +37,8 @@
             </VListItem>
           </VList>
           <VDivider />
-          <VList class="queue-area">
+          <!-- An inline style: the menu's content is teleported, out of reach of a scoped style's v-bind variables -->
+          <VList :style="{ minHeight: listHeight, maxHeight: listHeight }">
             <DraggableQueue />
           </VList>
           <VSpacer />
@@ -62,8 +64,8 @@
             <VSpacer />
           </VCardActions>
         </VCard>
-      </VMenu>
-    </VBtn>
+      </template>
+    </JMenu>
   </JTooltip>
 </template>
 
@@ -123,10 +125,3 @@ const modeIcon = computed(() =>
     : 'i-mdi:playlist-music'
 );
 </script>
-
-<style scoped>
-.queue-area {
-  min-height: v-bind(listHeight);
-  max-height: v-bind(listHeight);
-}
-</style>

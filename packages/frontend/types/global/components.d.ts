@@ -52,6 +52,7 @@ declare module 'vue' {
     JIcon: typeof import('@jellyfin-vue/ui-toolkit/components')['JIcon']
     JImg: typeof import('@jellyfin-vue/ui-toolkit/components')['JImg']
     JMain: typeof import('@jellyfin-vue/ui-toolkit/components')['JMain']
+    JMenu: typeof import('@jellyfin-vue/ui-toolkit/components')['JMenu']
     JOverlay: typeof import('@jellyfin-vue/ui-toolkit/components')['JOverlay']
     JProgressCircular: typeof import('@jellyfin-vue/ui-toolkit/components')['JProgressCircular']
     JSafeHtml: typeof import('@jellyfin-vue/ui-toolkit/components')['JSafeHtml']

@@ -79,8 +79,7 @@
             </div>
             <ItemMenu
               :item="playbackManager.currentItem.value"
-              :media-source-index="playbackManager.currentMediaSourceIndex.value"
-              :z-index="99999" />
+              :media-source-index="playbackManager.currentMediaSourceIndex.value" />
             <VBtn
               icon
               to="/playback/music">
