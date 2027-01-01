@@ -292,6 +292,24 @@ function animateFromActivator(content: HTMLElement): void {
     transition.cancel();
   }
 
+  /**
+   * Engine deviation: WebKit 27.2 (https://bugs.webkit.org/show_bug.cgi?id=301461).
+   * - Spec: css-transitions-1 starts a transition when a property's computed value changes between two style change
+   *   events; an animation that ends isn't one.
+   * - Observed: when the opening animation of a popover placed with position-try-fallbacks ends, WebKit with
+   *   accelerated compositing (like Safari) starts opacity, scale and translate transitions from the value the
+   *   animation had about a frame after it started, and paints them: the menu shrinks and fades again at the end of its
+   *   opening. The bug also makes the later openings of the popover run no transition at all (measured on a minimal
+   *   page; not seen in the app).
+   * - Workaround (standard CSS, no engine detection): while the menu is open, only display and overlay transition (an
+   *   important inline value, since the transition's class is important), so none of those can start; the menu gets its
+   *   transitions back before it closes (onBeforeToggle). Chromium still runs the opening and the closing on the
+   *   compositor.
+   * - Removal: when WebKit fixes bug 301461, delete this and the removal in onBeforeToggle. The e2e canary test "WebKit
+   *   restarts the opacity, scale and translate transitions of a popover placed with position-try-fallbacks as its
+   *   opening animation ends" turns red then.
+   */
+  content.style.setProperty('transition-property', 'display, overlay', 'important');
   setTransitionStart(content, start);
 
   const animation = content.animate([
@@ -337,6 +355,12 @@ function onBeforeToggle(e: ToggleEvent): void {
     if (animatesFromActivator.value) {
       setTransitionStart(content);
     }
+
+    /*
+     * WebKit 27.2's deviation (see animateFromActivator): the menu gets its transitions back for closing, after the
+     * reads above (a style change first would force a layout)
+     */
+    content.style.removeProperty('transition-property');
   }
 }
 
