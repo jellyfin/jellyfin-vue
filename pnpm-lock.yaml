@@ -188,7 +188,9 @@ snapshots:
 		"linkWorkspacePackages": "deep",
 		"catalogs": {
 			"development": {
+				"@playwright/test": "1.66.1",
 				"find-up-simple": "1.0.1",
+				"get-port-please": "3.2.0",
 				"unplugin-vue-components": "32.1.0",
 			},
 			"runtime": {
@@ -219,6 +221,7 @@ snapshots:
 				"@eslint/css": "1.4.0",
 				"@eslint/js": "10.0.1",
 				"@eslint/json": "2.1.2",
+				"@playwright/test": "catalog:development",
 				"@storybook/addon-a11y": "10.6.11",
 				"@storybook/vue3": "10.6.11",
 				"@storybook/vue3-vite": "10.6.11",
@@ -242,6 +245,7 @@ snapshots:
 				"eslint-plugin-vue": "10.14.0",
 				"eslint-plugin-vue-scoped-css": "3.1.4",
 				"find-up-simple": "catalog:development",
+				"get-port-please": "catalog:development",
 				"globals": "17.15.1",
 				"jiti": "2.7.0",
 				"storybook": "10.6.11",
@@ -2253,6 +2257,16 @@ snapshots:
 			"resolution": {"tarball": "https://registry.npmjs.org/@pkgr/core/-/core-0.3.6.tgz"},
 			"integrity": "sha512-SEeaJLb3qBNF/OaXnaR1NmmBbFYk1zC0ZH/52fATcRPLFg/p791YrcyFFy44Bo9sLaGuSuLp5Q6axbb/O+v/RA==",
 			"engines": {"node": "^14.18.0 || >=16.0.0"},
+		},
+
+		"@playwright/test@1.66.1": {
+			"resolution": {"tarball": "https://registry.npmjs.org/@playwright/test/-/test-1.66.1.tgz"},
+			"integrity": "sha512-JDVkFvGJAOGyod8pCw6ts/Xz/IWaL0zo9VFLMRwZhrHocq2jEohmLJo1urZBTISHj2OGodaJX9y+O5Jpi85TgA==",
+			"engines": {"node": ">=20"},
+			"hasBin": true,
+			"dependencies": {
+				"playwright": "1.66.1",
+			},
 		},
 
 		"@pnpm/exe.android-arm64@12.30.1": {
@@ -5785,6 +5799,11 @@ snapshots:
 			},
 		},
 
+		"get-port-please@3.2.0": {
+			"resolution": {"tarball": "https://registry.npmjs.org/get-port-please/-/get-port-please-3.2.0.tgz"},
+			"integrity": "sha512-I9QVvBw5U/hw3RmWpYKRumUeaDgxTPd401x364rLmWBJcOQ753eov1eTgzDqRG9bqFIfDc7gfzcQEWrUri3o1A==",
+		},
+
 		"get-proto@1.0.1": {
 			"resolution": {"tarball": "https://registry.npmjs.org/get-proto/-/get-proto-1.0.1.tgz"},
 			"integrity": "sha512-sTSfBjoXBp89JvIKIefqw7U2CCebsc74kiY6awiGogKtoSGbgjYE/G/+l9sF3MWFPNc9IcoOC4ODfKHfxFmp0g==",
@@ -6936,6 +6955,23 @@ snapshots:
 				"confbox": "0.2.4",
 				"exsolve": "1.1.1",
 				"pathe": "2.0.3",
+			},
+		},
+
+		"playwright-core@1.66.1": {
+			"resolution": {"tarball": "https://registry.npmjs.org/playwright-core/-/playwright-core-1.66.1.tgz"},
+			"integrity": "sha512-lP5efAl+gYWinAxY57w9Nmrx84KG5xTxwNkMp+wygEFVXHLLjSIoVqRqW0DgJlLcTdr4qOKjyiyMb3tLHxJBAg==",
+			"engines": {"node": ">=20"},
+			"hasBin": true,
+		},
+
+		"playwright@1.66.1": {
+			"resolution": {"tarball": "https://registry.npmjs.org/playwright/-/playwright-1.66.1.tgz"},
+			"integrity": "sha512-dc9JMi1mUPTn0lNKkxLZQBFbFV3pU2xJjjCKx6mNi20ipII36WjWGsf+Yh/J7HrL5dxl4QtR3G892K/FLabMPw==",
+			"engines": {"node": ">=20"},
+			"hasBin": true,
+			"dependencies": {
+				"playwright-core": "1.66.1",
 			},
 		},
 
