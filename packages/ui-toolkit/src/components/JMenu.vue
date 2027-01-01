@@ -345,10 +345,12 @@ function onBeforeToggle(e: ToggleEvent): void {
   }
 
   if (e.newState === 'open') {
+    focusBefore.value = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
     openings.set(content, () => onLaidOut(content));
     openingObserver.observe(content);
     clearTransitionStart(content);
   } else {
+    focusWasInside.value = content.contains(document.activeElement);
     openings.delete(content);
     openingObserver.unobserve(content);
 
@@ -443,9 +445,65 @@ function onToggle(e: ToggleEvent): void {
 
   if (e.newState === 'open' && content) {
     focusIn(content);
+  } else if (focusWasInside.value) {
+    focusWasInside.value = false;
+    restoreFocus();
   }
 
   arrowEntry.value = undefined;
+}
+
+/**
+ * Both paths: follows the browser when an element enters or leaves fullscreen, which hides the open menu (an auto
+ * popover) without the toggle event in WebKit: the menu closes and the focus goes back like it does on the toggle.
+ *
+ * Engine deviation: WebKit 27.2 (build 2413) (https://bugs.webkit.org/show_bug.cgi?id=336529, https://github.com/whatwg/html/issues/13360).
+ * - Spec: the HTML standard's "hide all popovers until" (run when an element enters fullscreen) hides each popover by
+ *   the hide popover algorithm, which fires beforetoggle and toggle (closed).
+ * - Observed: WebKit hides the open popover but fires neither event, so `open`, the button's aria-expanded and the
+ *   listeners that only run while the menu is open stay as if it were open. Chromium 158 and Firefox 159 fire them. No
+ *   engine returns the focus: measured on a minimal page with Playwright's Chromium 161, Chrome 157, Firefox 162 and
+ *   WebKit 27.2, the focus that was on the open menu's entry is on the body afterwards; the toggle event's handler
+ *   gives it back in the engines that fire it.
+ * - Workaround (the standard signal: fullscreenchange, with the popover no longer `:popover-open` while `open` says it
+ *   is): the same as the toggle event does, so the focus is back on the menu's button in every engine.
+ * - Removal: when WebKit fires beforetoggle and toggle there, delete this. The e2e canary test "WebKit hides an open
+ *   popover without firing beforetoggle when an element enters fullscreen" turns red then.
+ */
+useEventListener(() => (open.value ? document : undefined), 'fullscreenchange', () => {
+  if (anchorRef.value?.content?.matches(':popover-open')) {
+    return;
+  }
+
+  open.value = false;
+  focusWasInside.value = false;
+  arrowEntry.value = undefined;
+  restoreFocus();
+});
+
+const focusBefore = shallowRef<HTMLElement>();
+const focusWasInside = shallowRef(false);
+
+/**
+ * Gives the focus back to the menu's button (at a point or with a non-button activator: the element that had it before)
+ * when the menu closed with the focus inside and the browser didn't: it's left on the page's body or in the hidden
+ * menu, like after a menu closed from inside another one, or hidden by entering fullscreen. A focus that went
+ * elsewhere (a click on another control) stays there. Without scrolling, like the browser's own return of the focus
+ * when a popover hides.
+ */
+function restoreFocus(): void {
+  const content = anchorRef.value?.content;
+  const active = document.activeElement;
+
+  if (active && active !== document.body && !content?.contains(active)) {
+    return;
+  }
+
+  const button = point || programmatic ? focusBefore.value : invoker.value ?? focusBefore.value;
+
+  if (button instanceof HTMLElement && button.isConnected) {
+    button.focus({ preventScroll: true });
+  }
 }
 
 /**
