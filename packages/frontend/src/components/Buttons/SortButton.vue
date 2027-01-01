@@ -7,28 +7,31 @@
       v-if="ascending"
       :class="ascending ? 'i-mdi:sort-ascending' : 'i-mdi:sort-descending'" />
   </VBtn>
-  <VBtn class="uno-my-2">
-    {{ !$vuetify.display.smAndDown ? sortingLabel : undefined }}
-    <JIcon
-      v-if="!$vuetify.display.smAndDown"
-      class="i-mdi:menu-down" />
-    <JIcon
-      v-else-if="model.length === 0 || model[0] === items[0].value"
-      class="i-mdi:sort-alphabetical-variant" />
-    <JIcon
-      v-else-if="model[0] === items[1].value"
-      class="i-mdi:numeric-9-plus-box-outline" />
-    <JIcon
-      v-else-if="model[0] === items[2].value"
-      class="i-mdi:calendar-range" />
-    <VMenu :disabled="disabled">
+  <JMenu :disabled="disabled">
+    <VBtn class="uno-my-2">
+      {{ !$vuetify.display.smAndDown ? sortingLabel : undefined }}
+      <JIcon
+        v-if="!$vuetify.display.smAndDown"
+        class="i-mdi:menu-down" />
+      <JIcon
+        v-else-if="model.length === 0 || model[0] === items[0].value"
+        class="i-mdi:sort-alphabetical-variant" />
+      <JIcon
+        v-else-if="model[0] === items[1].value"
+        class="i-mdi:numeric-9-plus-box-outline" />
+      <JIcon
+        v-else-if="model[0] === items[2].value"
+        class="i-mdi:calendar-range" />
+    </VBtn>
+    <template #content>
       <VList
         v-model:selected="model"
         :items="items"
         class="filter-content"
+        v-bind="{ autofocus: true }"
         @update:selected="emit('change', model[0] ?? ItemSortBy.SortName, ascending)" />
-    </VMenu>
-  </VBtn>
+    </template>
+  </JMenu>
 </template>
 
 <script setup lang="ts">

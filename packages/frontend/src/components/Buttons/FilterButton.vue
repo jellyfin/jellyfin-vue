@@ -1,18 +1,22 @@
 <template>
-  <VBtn
-    class="uno-ma-2"
-    :icon="$vuetify.display.smAndDown">
-    {{ !$vuetify.display.smAndDown ? t('filter') : undefined }}
-    <JIcon
-      :class="$vuetify.display.smAndDown ? 'i-mdi:filter-variant' : 'i-mdi:menu-down'" />
-    <VMenu
-      :disabled="disabled"
-      :close-on-content-click="false"
-      max-width="250px">
+  <JMenu
+    :disabled="disabled"
+    :close-on-content-click="false">
+    <VBtn
+      class="uno-ma-2"
+      :icon="$vuetify.display.smAndDown">
+      {{ !$vuetify.display.smAndDown ? t('filter') : undefined }}
+      <JIcon
+        :class="$vuetify.display.smAndDown ? 'i-mdi:filter-variant' : 'i-mdi:menu-down'" />
+    </VBtn>
+    <template #content>
       <VExpansionPanels
         variant="accordion"
-        class="dropdown">
-        <VExpansionPanel :title="t('status')">
+        class="dropdown uno-max-w-[250px]">
+        <VExpansionPanel>
+          <VExpansionPanelTitle v-bind="{ autofocus: true }">
+            {{ t('status') }}
+          </VExpansionPanelTitle>
           <VExpansionPanelText>
             <VList
               v-model:selected="selectedStatusFilters"
@@ -161,8 +165,8 @@
           </VExpansionPanelText>
         </VExpansionPanel>
       </VExpansionPanels>
-    </VMenu>
-  </VBtn>
+    </template>
+  </JMenu>
 </template>
 
 <script setup lang="ts">

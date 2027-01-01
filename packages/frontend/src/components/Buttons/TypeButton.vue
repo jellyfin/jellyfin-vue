@@ -1,25 +1,28 @@
 <template>
-  <VBtn
-    :icon="$vuetify.display.smAndDown"
-    class="uno-my-2">
-    {{
-      $vuetify.display.smAndDown || items.length === 0
-        ? undefined
-        : items.find((i) => i.value === model)?.title ?? items[0].title
-    }}
-    <JIcon
-      :class="{
-        'i-mdi:menu-down': !$vuetify.display.smAndDown,
-        'i-mdi:eye': $vuetify.display.smAndDown
-      }" />
-    <VMenu>
+  <JMenu>
+    <VBtn
+      :icon="$vuetify.display.smAndDown"
+      class="uno-my-2">
+      {{
+        $vuetify.display.smAndDown || items.length === 0
+          ? undefined
+          : items.find((i) => i.value === model)?.title ?? items[0].title
+      }}
+      <JIcon
+        :class="{
+          'i-mdi:menu-down': !$vuetify.display.smAndDown,
+          'i-mdi:eye': $vuetify.display.smAndDown
+        }" />
+    </VBtn>
+    <template #content>
       <VList
         :selected="model ? [model] : []"
         :items="items"
         mandatory
+        v-bind="{ autofocus: true }"
         @update:selected="model = $event[0]" />
-    </VMenu>
-  </VBtn>
+    </template>
+  </JMenu>
 </template>
 
 <script setup lang="ts">
