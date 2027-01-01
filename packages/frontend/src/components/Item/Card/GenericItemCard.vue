@@ -37,11 +37,19 @@
       -->
       <div
         v-if="overlay && canHover"
-        class="uno-bg-background/50 uno-opacity-0 uno-flex uno-pointer-events-none uno-transition-opacity uno-inset-0 uno-justify-center uno-absolute uno-z-50 has-[:focus-visible]:uno-opacity-100 parent-hover:media-mouse:uno-opacity-100">
-        <span class="uno-pointer-events-auto uno-self-center">
-          <slot name="center-content" />
+        class="uno-bg-background/50 uno-opacity-0 uno-grid uno-grid-rows-[1fr_auto_1fr] uno-pointer-events-none uno-transition-opacity uno-content-end uno-inset-0 uno-absolute uno-z-50 has-[:focus-visible]:uno-opacity-100 parent-hover:media-mouse:uno-opacity-100">
+        <!--
+          Bottom-aligned 1fr/auto/1fr rows: the centre content is centred on the card when there's room and pushed up
+          by the bottom buttons (which wrap on narrow cards) when there isn't; a card too short overflows at the top,
+          keeping the buttons at its bottom edge. Only the centre content and each button take the pointer, so wrapped
+          rows leave no dead gap over the link.
+        -->
+        <span class="uno-flex uno-row-start-2 uno-items-center uno-justify-center">
+          <span class="uno-pointer-events-auto">
+            <slot name="center-content" />
+          </span>
         </span>
-        <span class="uno-m-2 uno-pointer-events-auto uno-bottom-0 uno-right-0 uno-absolute">
+        <span class="uno-m-2 uno-flex uno-flex-wrap uno-row-start-3 uno-self-end uno-justify-end [&>*]:uno-pointer-events-auto">
           <slot name="bottom-content" />
         </span>
       </div>
