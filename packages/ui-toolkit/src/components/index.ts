@@ -13,6 +13,7 @@ export { default as JProgressCircular } from './JProgressCircular.vue';
 export { default as JIcon } from './JIcon.vue';
 export { default as JSafeHtml } from './JSafeHtml.vue';
 
+export { default as JMenu } from './JMenu.vue';
 export { default as JTooltip } from './JTooltip.vue';
 export { default as JTransition } from './JTransition.vue';
 export type { JTransitionProps } from './JTransition.vue';

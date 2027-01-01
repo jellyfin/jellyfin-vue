@@ -78,3 +78,29 @@ export function menuButton(scope: Locator) {
 export function iconButton(scope: Locator, glyph: string) {
   return scope.getByRole('button').filter({ has: scope.page().locator(`[class~="i-mdi:${glyph}"], [class~="i-mdi-${glyph}"]`) });
 }
+
+/**
+ * The app bar: the header that holds the page's search field
+ * @param page - A page of the app
+ */
+export function appBar(page: Page) {
+  return page.locator('header').filter({ has: page.getByPlaceholder(t('search')) });
+}
+
+/**
+ * The app bar's user button, which opens the user menu: its menu button that shows neither the language icon nor a running
+ * task's spinner or check mark (nameless: the user's picture or initial)
+ * @param page - A page of the app
+ */
+export function userButton(page: Page) {
+  return menuButton(appBar(page)).filter({ hasNot: page.locator('[class~="i-mdi:language"], [class~="i-mdi:check"], svg[aria-valuemin]') });
+}
+
+/**
+ * The app bar's button of the running tasks, shown only while a task runs or has just finished (nameless: a spinner, or a
+ * check mark once they all finished)
+ * @param page - A page of the app
+ */
+export function tasksButton(page: Page) {
+  return menuButton(appBar(page)).filter({ has: page.locator('[class~="i-mdi:check"], svg[aria-valuemin]') });
+}

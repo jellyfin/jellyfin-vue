@@ -26,13 +26,11 @@ const easeInOutPoints = Array.from({ length: 16 }, (_, index) => {
 const scrimDirections = { t: 'top', r: 'right', b: 'bottom', l: 'left' };
 
 /**
- * The named transitions (JTransition's `name`), each defined once: the state it enters from and leaves to (its
- * hidden state) and its timing. `uno-transition-<name>` sets the hidden state as CSS variables and transitions the
- * properties, and `uno-transition-hidden` applies the hidden state. The same transition then runs with Vue's
- * <Transition> classes (enter-from/leave-to: hidden; enter/leave-active: the transition).
- * The properties a transition doesn't change are left at their normal value (`none`, or opacity 1), so they don't
- * transition at all: a fade only transitions opacity. `timing` is a key of the theme's `ease` (the default when
- * omitted) or a CSS timing function.
+ * Each named transition (JTransition's `name`) is defined once, as its hidden state and timing: `uno-transition-<name>`
+ * sets them as CSS variables and `uno-transition-hidden` applies the hidden state, so the same definition runs with
+ * Vue's <Transition> classes and with a popover's own states (JTransition's `popover`). The properties a transition
+ * doesn't change keep their normal value, so they don't transition. `timing` is a key of the theme's `ease` (the
+ * theme's default when omitted) or a CSS timing function.
  */
 export const transitions = {
   'fade': { opacity: '0' },
@@ -40,12 +38,16 @@ export const transitions = {
   'slide-x-reverse': { opacity: '0', translate: 'calc(var(--spacing) * 4) 0', timing: 'ease' },
   'slide-y': { opacity: '0', translate: '0 calc(var(--spacing) * -4)', timing: 'ease' },
   'slide-y-reverse': { opacity: '0', translate: '0 calc(var(--spacing) * 4)', timing: 'ease' },
-  'rotated-zoom': { scale: '0', rotate: '45deg' }
+  'rotated-zoom': { scale: '0', rotate: '45deg' },
+  /**
+   * JMenu sets --j-menu-scale, --j-menu-translate and the transform-origin so the menu grows out of its activator (see
+   * its getTransitionStart); until they're measured it only fades in, since a menu scaled to 0 in one axis is scrolled
+   * wrongly when it gets the focus.
+   */
+  'menu': { opacity: '0', translate: 'var(--j-menu-translate, 0)', scale: 'var(--j-menu-scale, none)', timing: 'out' }
 } satisfies Record<string, { opacity?: string; translate?: string; scale?: string; rotate?: string; timing?: string }>;
 
-/**
- * A transition's hidden state and timing, as the CSS variables `uno-transition-hidden` reads
- */
+/** A transition's hidden state and timing, as the CSS variables `uno-transition-hidden` (and JMenu) read */
 function transitionVariables(name: keyof typeof transitions, theme: Theme): Record<string, string | undefined> {
   const { opacity = '1', translate = 'none', scale = 'none', rotate = 'none', timing } = transitions[name] as { opacity?: string; translate?: string; scale?: string; rotate?: string; timing?: string };
   const ease = theme.ease;
@@ -78,6 +80,12 @@ export const defaultConfig = defineConfig<Theme>({
        * transitions inside it keep the default one.
        */
       getCSS: () => '@property --j-transition-duration { syntax: "*"; inherits: false; }'
+    },
+    {
+      /**
+       * A menu's last position options (JMenu): without its margin from the viewport edges, when it fits nowhere with it
+       */
+      getCSS: () => '@position-try --j-no-margin { margin: 0; max-block-size: 100%; }'
     }
   ],
   content: {

@@ -1,3 +1,5 @@
+import { expect, type Page } from '@playwright/test';
+import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models/base-item-dto.js';
 import { iconButton, openItem, playButton } from './app.ts';
 
 /**

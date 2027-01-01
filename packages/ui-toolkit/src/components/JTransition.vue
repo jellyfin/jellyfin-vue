@@ -1,6 +1,12 @@
 <template>
+  <JSlot
+    v-if="popover && !group"
+    :class="popoverClass">
+    <slot />
+  </JSlot>
   <component
     :is="group ? TransitionGroup : VTransition"
+    v-else
     :duration="isDisabled ? 0 : undefined"
     :enter-from-class="hiddenClass"
     :enter-active-class="transitionClass"
@@ -18,6 +24,7 @@
 <script lang="ts">
 import { Transition, TransitionGroup, type TransitionProps, computed, type DefineComponent } from 'vue';
 import type { transitions } from '@jellyfin-vue/configs/uno';
+import JSlot from './JSlot.vue';
 import { prefersNoMotion, isSlow } from '#/store/index.ts';
 
 interface Props {
@@ -30,6 +37,14 @@ interface Props {
    * If the transition should be disabled
    */
   disabled?: boolean;
+  /**
+   * The child is a popover the browser shows and hides by itself (like one opened by its invoker, `commandfor`):
+   * the transition runs with CSS on the popover's states (`:popover-open` and `@starting-style`, with display and
+   * overlay as discrete properties) instead of Vue's <Transition>, which never sees it change. Not with `group`.
+   * Where there's no `overlay` property (Firefox 159), the popover leaves the top layer as soon as it's hidden, so
+   * it's hidden without a transition there.
+   */
+  popover?: boolean;
 }
 
 export type JTransitionProps = TransitionProps & Props;
@@ -39,7 +54,7 @@ const forcedDisable = computed(() => prefersNoMotion.value || isSlow.value);
 <script setup lang="ts">
 defineOptions({ inheritAttrs: false });
 
-const { name = 'fade', group, disabled } = defineProps<Props>();
+const { name = 'fade', group, disabled, popover } = defineProps<Props>();
 // https://github.com/vuejs/language-tools/issues/4814#issuecomment-2336324561
 const VTransition = Transition as unknown as DefineComponent<TransitionProps>;
 /**
@@ -56,4 +71,12 @@ const isDisabled = computed(() => forcedDisable.value || disabled);
  */
 const transitionClass = computed(() => (isDisabled.value ? '' : `!uno-transition-${name}`));
 const hiddenClass = computed(() => (isDisabled.value ? '' : '!uno-transition-hidden'));
+/**
+ * Not important, unlike Vue's classes: its selectors (`:not(:popover-open)`, `:popover-open` in @starting-style)
+ * already win over the popover's own classes, and an important transitioned property keeps Chromium from running the
+ * transition on the compositor.
+ */
+const popoverClass = computed(() => (isDisabled.value
+  ? undefined
+  : `${transitionClass.value} uno-transition-discrete not-open:uno-transition-hidden starting:open:uno-transition-hidden`));
 </script>
