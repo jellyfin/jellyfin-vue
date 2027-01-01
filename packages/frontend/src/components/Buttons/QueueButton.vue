@@ -14,7 +14,7 @@
       </VBtn>
       <template #content>
         <VCard :width="listWidth">
-          <VList v-bind="{ autofocus: true }">
+          <VList>
             <VListItem :title="sourceText">
               <template #prepend>
                 <VAvatar>
@@ -37,8 +37,12 @@
             </VListItem>
           </VList>
           <VDivider />
-          <!-- An inline style: the menu's content is teleported, out of reach of a scoped style's v-bind variables -->
-          <VList :style="{ minHeight: listHeight, maxHeight: listHeight }">
+          <!--
+            The autofocus is on the queue's list: the list above has nothing that takes the focus.
+          -->
+          <VList
+            :style="{ minHeight: listHeight, maxHeight: listHeight }"
+            v-bind="{ autofocus: true }">
             <DraggableQueue />
           </VList>
           <VSpacer />
