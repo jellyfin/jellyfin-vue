@@ -249,6 +249,7 @@
   "metadataPath": "Metadata Path",
   "metadataRefreshQueued": "Metadata refresh enqueued",
   "moreLikeArtist": "More like {{artist}}",
+  "moveVideoPlayer": "Move the video player",
   "movies": "Movies",
   "music": "Music",
   "mustBeInRange": "Must be between {{min}} and {{max}}",

@@ -2,8 +2,9 @@
   <!--
     The layer is the area fixed elements are placed in (the viewport, without its scrollbars and their gutters):
     the player is placed (and measured) inside it.
-    Its padding is the gap the player keeps by default to the corner it's placed from: the frame is positioned
-    (absolutely) in the layer's padding box, so the padding doesn't stop it from reaching the layer's edges.
+    Its padding is the gap the player keeps by default to the corner it's placed from, and the step of the arrow
+    keys: the frame is positioned (absolutely) in the layer's padding box, so the padding doesn't stop it from
+    reaching the layer's edges.
   -->
   <div
     ref="layerRef"
@@ -13,16 +14,17 @@
       class="uno-max-w-full uno-absolute"
       :style="frameInsets">
       <!--
-        The player is dragged from any point that is not a button, and resized with the browser's handle, shown while a
-        mouse is over the player (and kept while it's being dragged): only its width, the height is the video's, which
-        fills the width. The controls are stacked over the video in the flow (instead of positioned out of it), so they
-        set the player's minimum width (and height).
+        The player is dragged from any point that is not a button (but the grip), and resized with the browser's
+        handle, shown while a mouse is over the player (and kept while it's being dragged): only its width, the height
+        is the video's, which fills the width. The controls are stacked over the video in the flow (instead of
+        positioned out of it), so they set the player's minimum width (and height).
       -->
       <div
         ref="videoContainerRef"
         class="uno-grid uno-max-w-full uno-min-w-min uno-w-100 uno-cursor-move uno-pointer-events-auto uno-overflow-hidden uno-touch-none [&_video]:uno-h-auto [&_video]:uno-w-full *:uno-[grid-area:1/1] hover:media-mouse:uno-resize-x"
         :class="{ 'uno-resize-x': resize }">
         <!--
+          The controls also show while one of them has the keyboard focus.
           The playback controls are in the middle row, between two rows that share the rest of the height equally:
           they're centred on the video whenever there's room, and stacked under the top row (never over it) when
           there isn't.
@@ -30,9 +32,21 @@
         <JOverlay
           scrim
           hover
-          class="uno-grid uno-grid-rows-[1fr_auto_1fr] !uno-relative">
+          class="uno-grid uno-grid-rows-[1fr_auto_1fr] has-[:focus-visible]:uno-bg-background/50 has-[:focus-visible]:uno-opacity-100 !uno-relative">
           <!-- Like a window's buttons: expand, then close, at the top right corner -->
           <div class="uno-flex uno-flex-row uno-self-start">
+            <!--
+              Moves the player with the arrow keys. Invisible until it has the keyboard focus: the pointer drags the
+              player from anywhere.
+            -->
+            <VBtn
+              ref="gripRef"
+              icon
+              class="uno-opacity-0 focus-visible:uno-opacity-100"
+              :aria-label="t('moveVideoPlayer')"
+              @keydown="onGripKeydown">
+              <JIcon class="i-mdi:drag" />
+            </VBtn>
             <VSpacer />
             <VBtn
               icon
@@ -81,6 +95,7 @@
 <script setup lang="ts">
 import { computed, shallowRef, useTemplateRef, watchEffect } from 'vue';
 import { useDraggable, useElementSize, useEventListener } from '@vueuse/core';
+import { useTranslation } from 'i18next-vue';
 import { usePausableEffect } from '@jellyfin-vue/ui-toolkit/composables/use-pausable-effect.ts';
 import { playbackManager } from '#/store/playback-manager.ts';
 import { playerElement, videoContainerRef } from '#/store/player-element.ts';
@@ -93,13 +108,12 @@ type MiniVideoPlayerPlace = Omit<MiniVideoPlayerPosition, 'width'>;
  */
 usePausableEffect(false);
 
+const { t } = useTranslation();
 const layerRef = useTemplateRef<HTMLDivElement>('layerRef');
 const frameRef = useTemplateRef<HTMLDivElement>('frameRef');
+const gripRef = useTemplateRef('gripRef');
 const layerSize = useElementSize(layerRef, undefined, { box: 'border-box' });
 const layerContentSize = useElementSize(layerRef);
-/**
- * The layer's padding (see the template): the default gap to the corner
- */
 const gap = computed(() => (layerSize.width.value - layerContentSize.width.value) / 2);
 const frameSize = useElementSize(frameRef, undefined, { box: 'border-box' });
 /**
@@ -176,6 +190,28 @@ function rememberPlace(width?: number): void {
   livePlace.value = undefined;
 }
 
+/** Moves the player with the arrow keys, one step (the layer's padding) at a time */
+function onGripKeydown(e: KeyboardEvent): void {
+  const directions: Record<string, [number, number] | undefined> = {
+    ArrowLeft: [-1, 0],
+    ArrowRight: [1, 0],
+    ArrowUp: [0, -1],
+    ArrowDown: [0, 1]
+  };
+  const direction = directions[e.key];
+  const rect = getFrameRect();
+
+  if (direction && rect) {
+    savePlace(toPlace(new DOMRect(
+      rect.left + (direction[0] * gap.value),
+      rect.top + (direction[1] * gap.value),
+      rect.width,
+      rect.height
+    )));
+    e.preventDefault();
+  }
+}
+
 useDraggable(frameRef, {
   handle: videoContainerRef,
   preventDefault: true,
@@ -198,7 +234,9 @@ useDraggable(frameRef, {
       return false;
     }
 
-    if ((e.target as Element).closest('button')) {
+    const button = (e.target as Element).closest('button');
+
+    if (button && button !== gripRef.value?.$el) {
       return false;
     }
   },
