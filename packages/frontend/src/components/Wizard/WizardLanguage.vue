@@ -32,12 +32,13 @@ import { useTranslation } from 'i18next-vue';
 import { SomeItemSelectedRule } from '@jellyfin-vue/shared/validation';
 import { remote } from '#/plugins/remote/index.ts';
 import { useSnackbar } from '#/composables/use-snackbar.ts';
+import { clientSettings } from '#/store/settings/client.ts';
 
 const emit = defineEmits<{
   'step-complete': [];
 }>();
 
-const { t, i18next } = useTranslation();
+const { t } = useTranslation();
 
 const uiCulture = ref('en-US');
 const culturesList = ref<LocalizationOption[]>([]);
@@ -82,7 +83,7 @@ async function setLanguage(): Promise<void> {
   );
 
   try {
-    await i18next.changeLanguage(uiCulture.value);
+    await clientSettings.applyLanguage(uiCulture.value);
     await getStartupApi(api).updateInitialConfiguration({
       startupConfigurationDto: {
         ...initialConfig.value,

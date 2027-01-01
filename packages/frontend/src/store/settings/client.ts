@@ -48,13 +48,28 @@ class ClientSettingsStore extends SyncedStore<ClientSettingsState, KeysOfUnion<C
     const targetLocale = isNil(this.locale.value) ? this._BROWSER_LANGUAGE.value : this.locale.value;
 
     if (targetLocale) {
-      /**
-       * Vuetify's messages are keyed without hyphens (see localeTransform in @jellyfin-vue/i18n: 'pt-BR' is
-       * 'ptBR'), so the language needs the same transformation to find them
-       */
-      vuetify.locale.current.value = targetLocale.replaceAll('-', '');
-      await i18next.changeLanguage(targetLocale);
+      await this.applyLanguage(targetLocale);
     }
+  };
+
+  /**
+   * Shows the UI in a language. Vuetify's strings, <html lang> and <html dir> follow the language i18next resolved
+   * (it may differ from the requested one, like a culture without strings), so they match what's on screen. The
+   * direction goes on <html> because Vuetify only sets it on its own root, and content teleported to <body> must
+   * inherit it. Every change of the UI's language goes through here (this store's locale, the setup wizard).
+   */
+  public readonly applyLanguage = async (language: string): Promise<void> => {
+    await i18next.changeLanguage(language);
+
+    const resolved = i18next.resolvedLanguage ?? language;
+
+    /**
+     * Vuetify's messages are keyed without hyphens (see localeTransform in @jellyfin-vue/i18n: 'pt-BR' is 'ptBR'),
+     * so the resolved language needs the same transformation to find them
+     */
+    vuetify.locale.current.value = resolved.replaceAll('-', '');
+    document.documentElement.lang = resolved;
+    document.documentElement.dir = i18next.dir(resolved);
   };
 
   /**
