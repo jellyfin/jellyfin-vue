@@ -6,6 +6,10 @@
       icon
       class="uno-self-center">
       <JIcon class="i-mdi:cog" />
+      <!--
+        A VMenu, not a JMenu: its Vuetify selects open their own Vuetify menus, which can't be drawn above a top-layer
+        popover.
+      -->
       <VMenu
         v-model="menuModel"
         :close-on-content-click="false"

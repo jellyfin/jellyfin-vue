@@ -2,24 +2,28 @@
   <JTooltip
     :text="$t('subtitles')"
     position="top">
-    <VBtn
-      icon
-      class="uno-self-center"
-      :disabled="
-        !playerElement.currentItemParsedSubtitleTracks.value ||
-          playerElement.currentItemParsedSubtitleTracks.value.length === 0
-      ">
-      <JIcon
-        :class="{
-          'i-mdi:closed-caption': playbackManager.currentSubtitleTrack.value,
-          'i-mdi:closed-caption-outline': !playbackManager.currentSubtitleTrack.value
-        }" />
-      <VMenu
-        v-model="menuModel"
-        :close-on-content-click="false"
-        transition="slide-y-transition"
-        location="top">
-        <VList class="uno-overflow-hidden">
+    <JMenu
+      v-model="menuModel"
+      :close-on-content-click="false"
+      position="top"
+      transition="slide-y">
+      <VBtn
+        icon
+        class="uno-self-center"
+        :disabled="
+          !playerElement.currentItemParsedSubtitleTracks.value ||
+            playerElement.currentItemParsedSubtitleTracks.value.length === 0
+        ">
+        <JIcon
+          :class="{
+            'i-mdi:closed-caption': playbackManager.currentSubtitleTrack.value,
+            'i-mdi:closed-caption-outline': !playbackManager.currentSubtitleTrack.value
+          }" />
+      </VBtn>
+      <template #content>
+        <VList
+          class="uno-overflow-hidden"
+          v-bind="{ autofocus: true }">
           <VListItem
             v-for="track of tracks"
             :key="track.srcIndex"
@@ -34,8 +38,8 @@
             </template>
           </VListItem>
         </VList>
-      </VMenu>
-    </VBtn>
+      </template>
+    </JMenu>
   </JTooltip>
 </template>
 
