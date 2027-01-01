@@ -363,6 +363,24 @@ function onBeforeToggle(e: ToggleEvent): void {
      * reads above (a style change first would force a layout)
      */
     content.style.removeProperty('transition-property');
+
+    /**
+     * Engine deviation: Firefox 162 (https://bugzilla.mozilla.org/show_bug.cgi?id=2096798, fixed in Firefox 163).
+     * - Spec: Core-AAM maps aria-expanded="false" to an expandable object without the expanded state, and user agents
+     *   must notify assistive technologies of its change.
+     * - Observed: when a popover leaves the accessibility tree, Firefox queues an expanded change for its invokers with
+     *   the state they have then. aria-expanded still says "true" (the toggle event, which `open` follows, comes in a
+     *   later task), and when it turns "false" before Firefox sends its queued events, the two changes cancel out: the
+     *   button stays expanded for assistive technologies after the menu closed. Chromium 158 and WebKit 27.2 don't.
+     * - Workaround (the standard signal: beforetoggle, fired before the popover hides): aria-expanded turns "false" on
+     *   the menu's buttons at once, so Firefox's queued change already says collapsed.
+     * - Removal: once every supported Firefox has the fix of bug 2096798 (Firefox 163), delete this; its e2e canary
+     *   (firefox-2096798.spec.ts: 'Firefox keeps a menu button expanded when its popover closes in the task that sets
+     *   aria-expanded to false') turns red once the fix ships.
+     */
+    for (const button of document.querySelectorAll(`[commandfor="${CSS.escape(id)}"]`)) {
+      button.setAttribute('aria-expanded', 'false');
+    }
   }
 }
 
@@ -411,10 +429,24 @@ const activatorProps = computed(() => {
     return { 'aria-haspopup': 'menu' };
   }
 
+  /**
+   * Engine deviation: Firefox 162 (no Mozilla bug is filed yet: bug 1975768, in Firefox 143, only added the accessible
+   * relation).
+   * - Spec: HTML-AAM maps a popover's invoker (a button with commandfor or popovertarget) to an expanded state that
+   *   follows the popover.
+   * - Observed: Firefox maps popovertarget invokers but not commandfor ones: the menu buttons expose has-popup, but
+   *   never expandable nor expanded. Chromium 158 and WebKit 27.2 map them.
+   * - Workaround (the standard signal: the popover's toggle event, which `open` follows): aria-expanded on the button,
+   *   the same state the other engines map.
+   * - Removal: delete aria-expanded here when Firefox maps the expanded state of commandfor invokers; its e2e canary
+   *   (firefox-commandfor-expanded.spec.ts: 'Firefox maps no expanded state for a button that opens a popover through
+   *   commandfor') turns red once Firefox maps it.
+   */
   return {
     'commandfor': id,
     'command': 'toggle-popover',
     'aria-haspopup': 'menu',
+    'aria-expanded': String(open.value),
     'onKeydown': onActivatorKeydown
   };
 });
