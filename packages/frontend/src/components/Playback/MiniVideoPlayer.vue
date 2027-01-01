@@ -25,17 +25,20 @@
       <div
         ref="containerRef"
         class="uno-grid uno-max-w-full uno-min-w-min uno-w-100 uno-cursor-move uno-pointer-events-auto uno-overflow-hidden uno-touch-none [&_video]:uno-h-auto [&_video]:uno-w-full *:uno-[grid-area:1/1] hover:media-mouse:uno-resize-x"
-        :class="{ 'uno-resize-x': resize }">
+        :class="{ 'uno-resize-x': resize }"
+        @click="onClick">
         <!--
-          The controls also show while one of them has the keyboard focus.
-          The playback controls are in the middle row, between two rows that share the rest of the height equally:
-          they're centred on the video whenever there's room, and stacked under the top row (never over it) when
-          there isn't.
+          Where the pointer can't hover (touch screens), a tap on the player reveals the controls for a while; hidden
+          there, they take no pointer events, so the player drags from any point and the revealing tap can't press
+          one. The playback controls sit in the middle row: centred on the video when there's room, under the top row
+          when there isn't.
         -->
         <JOverlay
+          ref="overlayRef"
           scrim
           hover
-          class="uno-grid uno-grid-rows-[1fr_auto_1fr] has-[:focus-visible]:uno-bg-background/50 has-[:focus-visible]:uno-opacity-100 !uno-relative">
+          :data-revealed="String(controlsRevealed)"
+          class="uno-grid uno-grid-rows-[1fr_auto_1fr] data-[revealed=true]:uno-bg-background/50 has-[:focus-visible]:uno-bg-background/50 data-[revealed=true]:uno-opacity-100 has-[:focus-visible]:uno-opacity-100 data-[revealed=true]:uno-pointer-events-auto has-[:focus-visible]:uno-pointer-events-auto media-[not_((hover)_and_(pointer:fine))]:uno-pointer-events-none !uno-relative">
           <!-- Like a window's buttons: expand, then close, at the top right corner -->
           <div class="uno-flex uno-flex-row uno-self-start">
             <!--
@@ -106,13 +109,13 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, shallowRef, useTemplateRef, watch, watchEffect } from 'vue';
-import { useDraggable, useElementSize, useEventListener, useMounted } from '@vueuse/core';
+import { useDraggable, useElementSize, useEventListener, useMounted, useTimeoutFn } from '@vueuse/core';
 import { useTranslation } from 'i18next-vue';
 import { usePausableEffect } from '@jellyfin-vue/ui-toolkit/composables/use-pausable-effect.ts';
 import { useSnackbar } from '#/composables/use-snackbar.ts';
 import { mediaElementRef } from '#/store/index.ts';
 import { playbackManager } from '#/store/playback-manager.ts';
-import { playerElement, useVideoContainer } from '#/store/player-element.ts';
+import { controlsTimeout, playerElement, useVideoContainer } from '#/store/player-element.ts';
 import { playbackSettings, type MiniVideoPlayerPosition } from '#/store/settings/playback.ts';
 
 type MiniVideoPlayerPlace = Omit<MiniVideoPlayerPosition, 'width'>;
@@ -126,6 +129,7 @@ const { t } = useTranslation();
 const layerRef = useTemplateRef<HTMLDivElement>('layerRef');
 const frameRef = useTemplateRef<HTMLDivElement>('frameRef');
 const containerRef = useTemplateRef<HTMLDivElement>('containerRef');
+const overlayRef = useTemplateRef('overlayRef');
 const gripRef = useTemplateRef('gripRef');
 const layerSize = useElementSize(layerRef, undefined, { box: 'border-box' });
 const layerContentSize = useElementSize(layerRef);
@@ -282,6 +286,25 @@ useEventListener(() => (resize.value ? globalThis : undefined), ['pointerup', 'p
 
   resize.value = undefined;
 }, { capture: true });
+
+const controlsRevealed = shallowRef(false);
+const controlsTimer = useTimeoutFn(() => {
+  controlsRevealed.value = false;
+}, controlsTimeout, { immediate: false });
+
+/**
+ * A tap reveals the controls where they take no pointer events (where the pointer can't hover), and each tap while
+ * they're revealed keeps them longer. Handled on click: revealed on the press or its release, the browsers would send
+ * that click to the control just revealed under the finger.
+ */
+function onClick(): void {
+  const overlay = overlayRef.value?.$el as Element | undefined;
+
+  if (controlsRevealed.value || (overlay && getComputedStyle(overlay).pointerEvents === 'none')) {
+    controlsRevealed.value = true;
+    controlsTimer.start();
+  }
+}
 
 /**
  * Picture-in-picture is offered only where the browser has it and allows it (it's disabled, for example,

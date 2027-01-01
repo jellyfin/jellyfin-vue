@@ -124,7 +124,7 @@ import {
   mediaControls
 } from '#/store/index.ts';
 import { playbackManager } from '#/store/playback-manager.ts';
-import { playerElement, useVideoContainer } from '#/store/player-element.ts';
+import { controlsTimeout, playerElement, useVideoContainer } from '#/store/player-element.ts';
 import { getEndsAtTime, msToTicks } from '#/utils/time.ts';
 import { usePlayback } from '#/composables/use-playback.ts';
 
@@ -162,7 +162,7 @@ const overlay = computed({
 
 const timeout = useTimeoutFn(() => {
   overlay.value = false;
-}, 5000);
+}, controlsTimeout);
 
 /**
  * Shows the overlay on mouse move and starts the timeout to hide it, unless the overlay must stay static

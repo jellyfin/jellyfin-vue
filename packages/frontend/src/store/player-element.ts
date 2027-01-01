@@ -69,6 +69,8 @@ export function useVideoContainer(container: Readonly<ShallowRef<HTMLDivElement 
   });
 }
 
+export const controlsTimeout = 5000;
+
 /**
  * == CLASS CONSTRUCTOR ==
  */
