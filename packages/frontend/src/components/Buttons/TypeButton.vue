@@ -5,9 +5,7 @@
     {{
       $vuetify.display.smAndDown || items.length === 0
         ? undefined
-        : innerModel.length === 0
-          ? items[0].title
-          : items.find((i) => i.value === innerModel[0])?.title
+        : items.find((i) => i.value === model)?.title ?? items[0].title
     }}
     <JIcon
       :class="{
@@ -16,22 +14,26 @@
       }" />
     <VMenu>
       <VList
+        :selected="model ? [model] : []"
         :items="items"
-        @update:selected="model = innerModel[0]" />
+        mandatory
+        @update:selected="model = $event[0]" />
     </VMenu>
   </VBtn>
 </template>
 
 <script setup lang="ts">
 import type { BaseItemDto, BaseItemKind } from '@jellyfin/sdk/lib/generated-client';
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import { useTranslation } from 'i18next-vue';
 
 const { type } = defineProps<{
   type: BaseItemDto['CollectionType'];
 }>();
 
-const innerModel = ref<BaseItemKind[]>([]);
+/**
+ * The list is `mandatory`: choosing the selected type again keeps it instead of deselecting it.
+ */
 const model = defineModel<BaseItemKind | undefined>({ required: true });
 
 const { t } = useTranslation();

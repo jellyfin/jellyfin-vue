@@ -74,7 +74,7 @@ import { getGenreApi } from '@jellyfin/sdk/lib/utils/api/genre-api';
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api';
 import { getPersonApi } from '@jellyfin/sdk/lib/utils/api/person-api';
 import { getStudioApi } from '@jellyfin/sdk/lib/utils/api/studio-api';
-import { computed, onBeforeMount, ref, shallowRef } from 'vue';
+import { computed, onBeforeMount, ref, shallowRef, watch } from 'vue';
 import { useTranslation } from 'i18next-vue';
 import { useRoute } from 'vue-router';
 import { apiRequest, useBaseItem } from '#/composables/apis.ts';
@@ -94,11 +94,15 @@ const COLLECTION_TYPES_MAPPINGS: Record<string, BaseItemKind> = {
   boxsets: BaseItemKind.BoxSet
 };
 
-const innerItemKind = shallowRef<BaseItemKind>();
+/**
+ * The type chosen, with the library it was chosen in: the page is reused between libraries, and each one opens on its own
+ * default view
+ */
+const chosenType = shallowRef<{ library: string; kind: BaseItemKind }>();
 const sortBy = shallowRef<ItemSortBy>();
 const sortAscending = shallowRef(true);
 const queryLimit = shallowRef<number | undefined>(lazyLoadLimit);
-const filters = ref<Filters>({
+const noFilters = (): Filters => ({
   status: [],
   features: [],
   genres: [],
@@ -106,6 +110,7 @@ const filters = ref<Filters>({
   types: [],
   years: []
 });
+const filters = ref<Filters>(noFilters());
 
 /**
  * Updates sort value when it is changed
@@ -128,14 +133,14 @@ const { data: libraryQuery } = await useBaseItem(getLibraryApi, 'getItems')(() =
 const library = computed(() => libraryQuery.value[0]!);
 const viewType = computed({
   get() {
-    if (innerItemKind.value) {
-      return innerItemKind.value;
+    if (chosenType.value?.library === route.params.itemId) {
+      return chosenType.value.kind;
     }
 
     return library.value.CollectionType ? COLLECTION_TYPES_MAPPINGS[library.value.CollectionType] : undefined;
   },
   set(newVal) {
-    innerItemKind.value = newVal;
+    chosenType.value = newVal ? { library: route.params.itemId, kind: newVal } : undefined;
   }
 });
 
@@ -163,6 +168,20 @@ const isSortable = computed(
       'Studio'
     ].includes(viewType.value)
 );
+
+/**
+ * Sort and filters live in buttons that are unmounted when the type isn't sortable, so the page forgets them too:
+ * what the buttons show is what the page sends.
+ */
+watch(isSortable, (sortable) => {
+  if (sortable) {
+    return;
+  }
+
+  sortBy.value = undefined;
+  sortAscending.value = true;
+  filters.value = noFilters();
+});
 
 const recursive = computed(() =>
   library.value.CollectionType === 'homevideos'
