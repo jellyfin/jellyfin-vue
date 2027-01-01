@@ -1,8 +1,17 @@
 <template>
+  <!--
+    The video's box hugs the picture (the largest box of its aspect ratio that fits the page; the whole page once
+    stretched or until the ratio is known), so the subtitles placed in it stay on the picture.
+  -->
   <div
     ref="containerRef"
-    class="fill-height uno-bg-player uno-flex uno-justify-center !uno-h-screen"
-    :class="{ 'uno-cursor-none': !overlay }"
+    class="fill-height uno-bg-player uno-flex uno-[container-type:size] uno-items-center uno-justify-center [&_video]:uno-size-full !uno-h-screen"
+    :class="{
+      'uno-cursor-none': !overlay,
+      '[&>div:has(>video)]:uno-size-full': !hugsPicture,
+      '[&>div:has(>video)]:uno-h-[min(100cqh,calc(100cqw/var(--j-picture-ratio)))] [&>div:has(>video)]:uno-w-[min(100cqw,calc(100cqh*var(--j-picture-ratio)))]': hugsPicture
+    }"
+    :style="hugsPicture ? { '--j-picture-ratio': pictureRatio } : undefined"
     @mousemove.passive="handleMouseMove"
     @touchend.passive="handleMouseMove">
     <JOverlay
@@ -117,11 +126,12 @@
 
 <script setup lang="ts">
 import { BaseItemKind } from '@jellyfin/sdk/lib/generated-client';
-import { useTimeoutFn } from '@vueuse/core';
+import { useEventListener, useTimeoutFn } from '@vueuse/core';
 import { computed, shallowRef, useTemplateRef, watch } from 'vue';
 import { playbackGuard } from '#/plugins/router/middlewares/playback.ts';
 import {
-  mediaControls
+  mediaControls,
+  mediaElementRef
 } from '#/store/index.ts';
 import { playbackManager } from '#/store/playback-manager.ts';
 import { controlsTimeout, playerElement, useVideoContainer } from '#/store/player-element.ts';
@@ -144,6 +154,24 @@ const { fullscreen } = usePlayback();
 const containerRef = useTemplateRef<HTMLDivElement>('containerRef');
 
 useVideoContainer(containerRef);
+
+const pictureRatio = shallowRef<number>();
+const hugsPicture = computed(() => pictureRatio.value !== undefined && !playerElement.state.value.isStretched);
+
+/**
+ * Reads the picture's natural size, at once too: the shared media element may already know it (after the mini
+ * player played it).
+ */
+function updatePictureRatio(): void {
+  const media = mediaElementRef.value;
+
+  pictureRatio.value = media instanceof HTMLVideoElement && media.videoWidth > 0 && media.videoHeight > 0
+    ? media.videoWidth / media.videoHeight
+    : undefined;
+}
+
+watch(mediaElementRef, updatePictureRatio, { immediate: true });
+useEventListener(mediaElementRef, ['loadedmetadata', 'resize'], updatePictureRatio, { passive: true });
 
 const osd = shallowRef(true);
 const subtitleSelectionButtonOpened = shallowRef(false);

@@ -1,12 +1,9 @@
 <template>
   <!--
-    The layer is the area fixed elements are placed in (the viewport, without its scrollbars and their gutters):
-    the player is placed (and measured) inside it.
-    While its video is in picture-in-picture, the player is hidden, but kept (and the video in it) so the playback
-    goes on.
-    Its padding is the gap the player keeps by default to the corner it's placed from, and the step of the arrow
-    keys: the frame is positioned (absolutely) in the layer's padding box, so the padding doesn't stop it from
-    reaching the layer's edges.
+    The area fixed elements are placed in (the viewport without its scrollbars): the player is placed and measured
+    inside it. Hidden, not removed, while the video is in picture-in-picture, so the playback goes on. Its padding is
+    the default gap to the corner and the arrow keys' step; the frame is placed in the padding box, so it can still
+    reach the edges.
   -->
   <div
     v-show="!isPictureInPicture"
@@ -17,14 +14,13 @@
       class="uno-max-w-full uno-absolute"
       :style="frameInsets">
       <!--
-        The player is dragged from any point that is not a button (but the grip), and resized with the browser's
-        handle, shown while a mouse is over the player (and kept while it's being dragged): only its width, the height
-        is the video's, which fills the width. The controls are stacked over the video in the flow (instead of
-        positioned out of it), so they set the player's minimum width (and height).
+        Resized with the browser's handle, width only (the video's height follows). The controls are stacked over the
+        video in the flow, so they set the player's minimum size; where they're taller than the picture, the video's
+        box (and the subtitles in it) still hugs the picture.
       -->
       <div
         ref="containerRef"
-        class="uno-grid uno-max-w-full uno-min-w-min uno-w-100 uno-cursor-move uno-pointer-events-auto uno-overflow-hidden uno-touch-none [&_video]:uno-h-auto [&_video]:uno-w-full *:uno-[grid-area:1/1] hover:media-mouse:uno-resize-x"
+        class="uno-grid uno-max-w-full uno-min-w-min uno-w-100 uno-cursor-move uno-pointer-events-auto uno-items-start uno-overflow-hidden uno-touch-none [&_video]:uno-h-auto [&_video]:uno-w-full *:uno-[grid-area:1/1] hover:media-mouse:uno-resize-x"
         :class="{ 'uno-resize-x': resize }"
         @click="onClick">
         <!--
@@ -38,8 +34,7 @@
           scrim
           hover
           :data-revealed="String(controlsRevealed)"
-          class="uno-grid uno-grid-rows-[1fr_auto_1fr] data-[revealed=true]:uno-bg-background/50 has-[:focus-visible]:uno-bg-background/50 data-[revealed=true]:uno-opacity-100 has-[:focus-visible]:uno-opacity-100 data-[revealed=true]:uno-pointer-events-auto has-[:focus-visible]:uno-pointer-events-auto media-[not_((hover)_and_(pointer:fine))]:uno-pointer-events-none !uno-relative">
-          <!-- Like a window's buttons: expand, then close, at the top right corner -->
+          class="uno-grid uno-grid-rows-[1fr_auto_1fr] uno-self-stretch data-[revealed=true]:uno-bg-background/50 has-[:focus-visible]:uno-bg-background/50 data-[revealed=true]:uno-opacity-100 has-[:focus-visible]:uno-opacity-100 data-[revealed=true]:uno-pointer-events-auto has-[:focus-visible]:uno-pointer-events-auto media-[not_((hover)_and_(pointer:fine))]:uno-pointer-events-none !uno-relative">
           <div class="uno-flex uno-flex-row uno-self-start">
             <!--
               Moves the player with the arrow keys. Invisible until it has the keyboard focus: the pointer drags the
@@ -136,8 +131,8 @@ const layerContentSize = useElementSize(layerRef);
 const gap = computed(() => (layerSize.width.value - layerContentSize.width.value) / 2);
 const frameSize = useElementSize(frameRef, undefined, { box: 'border-box' });
 /**
- * The place while the player is being dragged or resized, measured from a top corner: while it's resized, the one
- * opposite the resize handle (so that the handle follows the pointer). It's remembered once the gesture ends.
+ * The place during a drag or a resize, measured from a top corner: while resizing, the one opposite the resize handle,
+ * so the handle follows the pointer. Remembered once the gesture ends.
  */
 const livePlace = shallowRef<MiniVideoPlayerPlace>();
 const place = computed<MiniVideoPlayerPlace>(() => livePlace.value
@@ -238,8 +233,8 @@ useDraggable(frameRef, {
   preventDefault: true,
   onStart: (_, e) => {
     /**
-     * The overlay and the video cover the whole player, so the player itself (the handle these events are listened
-     * on) is only hit where the browser draws its resize handle: that press resizes it instead
+     * Only the browser's resize handle hits the player itself (the overlay and the video cover the rest): that press
+     * resizes it instead of dragging.
      */
     const rect = getFrameRect();
 
@@ -306,10 +301,6 @@ function onClick(): void {
   }
 }
 
-/**
- * Picture-in-picture is offered only where the browser has it and allows it (it's disabled, for example,
- * by a permissions policy or by the user)
- */
 const isPictureInPictureSupported = 'pictureInPictureEnabled' in document && document.pictureInPictureEnabled;
 const pictureInPictureElement = shallowRef<Element | undefined>(document.pictureInPictureElement ?? undefined);
 const isPictureInPicture = computed(() => Boolean(mediaElementRef.value)
@@ -350,9 +341,7 @@ watch(isPictureInPicture, async (inPictureInPicture) => {
   }
 });
 
-/**
- * Moves the video to a picture-in-picture window
- */
+/** Moves the video to a picture-in-picture window */
 async function enterPictureInPicture(): Promise<void> {
   if (mediaElementRef.value instanceof HTMLVideoElement) {
     try {

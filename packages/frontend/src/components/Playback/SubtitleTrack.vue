@@ -1,8 +1,12 @@
 <template>
+  <!--
+    The cue's box covers the element it's in, which hugs the picture: the cue is sized and placed against that box (a
+    size container), so it stays on the picture whatever the size of the player
+  -->
   <div
-    class="uno-text-center uno-w-full uno-bottom-0 uno-left-0 uno-absolute">
+    class="uno-text-center uno-flex uno-flex-col uno-pointer-events-none uno-[container-type:size] uno-items-center uno-inset-0 uno-justify-end uno-absolute">
     <span
-      class="uno-color-subtitle uno-pb-10px uno-inline-block"
+      class="uno-color-subtitle"
       :class="{ 'stroked': subtitleSettings.state.value.stroke }"
       :style="subtitleStyle">
       <template v-if="preview">
@@ -87,12 +91,16 @@ const fontFamily = computed(() => {
 
 /**
  * Computed style for subtitle text element
- * reactive to client subtitle appearance settings
+ * reactive to client subtitle appearance settings.
+ *
+ * Against the picture (the cue's box): the size is WebVTT's (5% of the height of the video's rendering area, WebVTT
+ * 7.4 "Applying CSS properties to WebVTT Node Objects") times the setting, never bigger than the setting in em (the size
+ * of the app's text, as on large screens), and the distance to the bottom is a percentage of the picture's height.
  */
 const subtitleStyle = computed<StyleValue>(() => {
   return {
-    fontSize: `${subtitleSettings.state.value.fontSize}em`,
-    marginBottom: `${subtitleSettings.state.value.positionFromBottom}vh`,
+    fontSize: `calc(${subtitleSettings.state.value.fontSize} * min(1em, 5cqh))`,
+    marginBottom: `${subtitleSettings.state.value.positionFromBottom}cqh`,
     backgroundColor: subtitleSettings.state.value.backdrop ? 'rgba(0, 0, 0, 0.5)' : 'transparent',
     /**
      * Unwrap font family and stroke style if stroke is enabled

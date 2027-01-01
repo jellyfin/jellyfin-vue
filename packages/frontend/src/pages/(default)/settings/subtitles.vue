@@ -42,9 +42,12 @@
           :label="$t('stroke')"
           :disabled="!subtitleSettings.state.value.enabled" />
 
-        <SubtitleTrack
+        <!-- The preview is placed and sized as in the full-page player, with the screen as the picture -->
+        <div
           v-if="subtitleSettings.state.value.enabled"
-          preview />
+          class="uno-pointer-events-none uno-inset-0 uno-fixed">
+          <SubtitleTrack preview />
+        </div>
       </VCol>
     </template>
   </SettingsPage>
