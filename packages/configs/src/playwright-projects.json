@@ -1,0 +1,5 @@
+{
+  "chromium": [{ "name": "chromium" }, { "name": "chrome", "use": { "channel": "chrome" } }],
+  "firefox": [{ "name": "firefox" }],
+  "webkit": [{ "name": "webkit" }]
+}

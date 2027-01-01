@@ -32,5 +32,7 @@ catalogs:
     i18next-vue: 5.4.0
     vuetify: 3.11.3
   development:
+    '@playwright/test': 1.66.1
     find-up-simple: 1.0.1
+    get-port-please: 3.2.0
     unplugin-vue-components: 32.1.0
