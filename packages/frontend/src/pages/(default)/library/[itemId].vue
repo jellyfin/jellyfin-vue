@@ -6,20 +6,6 @@
       <span class="text-h6 uno-hidden uno-min-[960px]:block">
         {{ library.Name }}
       </span>
-      <VChip
-        size="small"
-        class="uno-m-2 uno-hidden uno-min-[960px]:flex">
-        <template v-if="loading && items.length === lazyLoadLimit && initialId === route.params.itemId">
-          {{ t('lazyLoading', { value: items.length }) }}
-        </template>
-        <JProgressCircular
-          v-else-if="loading"
-          indeterminate
-          class="uno-h-full" />
-        <template v-else>
-          {{ items.length ?? 0 }}
-        </template>
-      </VChip>
       <VDivider
 
         vertical
@@ -42,6 +28,20 @@
         v-if="library && viewType && isSortable"
         :item="library"
         @change="onChangeFilter" />
+      <VChip
+        size="small"
+        class="uno-m-2 uno-hidden uno-min-[960px]:flex">
+        <template v-if="loading && items.length === lazyLoadLimit && initialId === route.params.itemId">
+          {{ t('lazyLoading', { value: items.length }) }}
+        </template>
+        <JProgressCircular
+          v-else-if="loading"
+          indeterminate
+          class="uno-h-full" />
+        <template v-else>
+          {{ items.length ?? 0 }}
+        </template>
+      </VChip>
       <VSpacer />
       <PlayButton
         v-if="library"
