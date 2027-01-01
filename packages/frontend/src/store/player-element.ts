@@ -52,11 +52,11 @@ export interface PlaybackExternalTrack extends PlaybackTrack {
 export const videoContainerRef = shallowRef<HTMLDivElement>();
 
 /**
- * Gives the video (see PlayerElement, which moves it into videoContainerRef) to a player's container once the player
- * is mounted, instead of through a template ref: Vue can set a template ref before the player is in the document (if
- * it renders again during the transition of the page it replaces), and the video, moved into a detached element, would
- * be paused. The video is only taken back if the container still has it: a player that was never mounted (its
- * navigation was abandoned while its page loaded) never had it.
+ * Gives the video (PlayerElement moves it into videoContainerRef) to a player's container once the player is mounted,
+ * not through a template ref: Vue can set a template ref before the element is in the document (pending fix:
+ * vuejs/core#16954; test/suspense-out-in-refs.spec.ts fails once Vue has the fix), and a video moved into a detached
+ * element pauses. On unmount, the container is only released if it still has the video: a player that was never mounted
+ * (an abandoned navigation) never had it.
  */
 export function useVideoContainer(container: Readonly<ShallowRef<HTMLDivElement | null>>): void {
   onMounted(() => {
