@@ -4,6 +4,7 @@ import {
   useMediaControls,
   useMediaQuery,
   useNetwork,
+  useIntervalFn,
   useNow,
   usePointer,
   useDocumentVisibility,
@@ -27,9 +28,10 @@ export const BLURHASH_DEFAULT_HEIGHT = 20;
 export const BLURHASH_DEFAULT_PUNCH = 1;
 
 /**
- * Reactive Date.now() instance
+ * Reactive Date.now() instance, updated once a second: what reads it shows minutes (like the "ends at" times), and
+ * useNow's default (every animation frame) would re-render those components on every frame
  */
-export const now = useNow();
+export const now = useNow({ scheduler: update => useIntervalFn(update, 1000) });
 /**
  * Reactive window scroll
  */
