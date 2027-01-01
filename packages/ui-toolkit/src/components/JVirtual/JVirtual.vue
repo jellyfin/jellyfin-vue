@@ -15,6 +15,7 @@
     <JSlot
       v-for="entry in renderedItems"
       :key="getKey?.(entry.item)"
+      class="uno-[translate:var(--j-x)_var(--j-y)] [&:dir(rtl)]:uno-[translate:calc(var(--j-x)*-1)_var(--j-y)]"
       :class="gridClass"
       :style="entry.style">
       <slot

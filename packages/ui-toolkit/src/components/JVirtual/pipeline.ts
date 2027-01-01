@@ -275,8 +275,10 @@ export function getItemOffsetByIndex(
  * that would be needed again if the user reverses the scroll (only the missing items of a partial
  * last line are left out).
  *
- * Every item is positioned with the standalone translate property (2D, so items aren't promoted to their
- * own compositing layer), which doesn't interfere with any transform of the item's content.
+ * The offsets are handed to the item as custom properties instead of a fixed translate: the x offset is the distance
+ * from the inline start edge, so the stylesheet mirrors it in right-to-left text (and follows a change of direction
+ * without measuring again). The translate is the standalone property (2D, so items aren't promoted to their own
+ * compositing layer), which doesn't interfere with any transform of the item's content.
  */
 export function getVisibleIndexes(
   bufferMeta: BufferMeta,
@@ -300,7 +302,7 @@ export function getVisibleIndexes(
 
     result.push({
       index,
-      style: { translate: `${toPx(x)} ${toPx(y)}` }
+      style: { '--j-x': toPx(x), '--j-y': toPx(y) }
     });
   }
 
