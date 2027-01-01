@@ -2,11 +2,14 @@
   <!--
     The layer is the area fixed elements are placed in (the viewport, without its scrollbars and their gutters):
     the player is placed (and measured) inside it.
+    While its video is in picture-in-picture, the player is hidden, but kept (and the video in it) so the playback
+    goes on.
     Its padding is the gap the player keeps by default to the corner it's placed from, and the step of the arrow
     keys: the frame is positioned (absolutely) in the layer's padding box, so the padding doesn't stop it from
     reaching the layer's edges.
   -->
   <div
+    v-show="!isPictureInPicture"
     ref="layerRef"
     class="uno-p-8 uno-pointer-events-none uno-inset-0 uno-fixed uno-z-2000">
     <div
@@ -86,6 +89,15 @@
               <JIcon class="i-mdi:skip-next uno-text-lg" />
             </VBtn>
           </div>
+          <div class="uno-flex uno-flex-row uno-self-end uno-justify-end">
+            <VBtn
+              v-if="isPictureInPictureSupported"
+              icon
+              :aria-label="t('pictureInPicture')"
+              @click="enterPictureInPicture">
+              <JIcon class="i-mdi:picture-in-picture-bottom-right" />
+            </VBtn>
+          </div>
         </JOverlay>
       </div>
     </div>
@@ -93,10 +105,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, shallowRef, useTemplateRef, watchEffect } from 'vue';
-import { useDraggable, useElementSize, useEventListener } from '@vueuse/core';
+import { computed, nextTick, onBeforeUnmount, shallowRef, useTemplateRef, watch, watchEffect } from 'vue';
+import { useDraggable, useElementSize, useEventListener, useMounted } from '@vueuse/core';
 import { useTranslation } from 'i18next-vue';
 import { usePausableEffect } from '@jellyfin-vue/ui-toolkit/composables/use-pausable-effect.ts';
+import { useSnackbar } from '#/composables/use-snackbar.ts';
+import { mediaElementRef } from '#/store/index.ts';
 import { playbackManager } from '#/store/playback-manager.ts';
 import { playerElement, videoContainerRef } from '#/store/player-element.ts';
 import { playbackSettings, type MiniVideoPlayerPosition } from '#/store/settings/playback.ts';
@@ -265,4 +279,73 @@ useEventListener(() => (resize.value ? globalThis : undefined), ['pointerup', 'p
 
   resize.value = undefined;
 }, { capture: true });
+
+/**
+ * Picture-in-picture is offered only where the browser has it and allows it (it's disabled, for example,
+ * by a permissions policy or by the user)
+ */
+const isPictureInPictureSupported = 'pictureInPictureEnabled' in document && document.pictureInPictureEnabled;
+const pictureInPictureElement = shallowRef<Element | undefined>(document.pictureInPictureElement ?? undefined);
+const isPictureInPicture = computed(() => Boolean(mediaElementRef.value)
+  && pictureInPictureElement.value === mediaElementRef.value);
+
+/**
+ * The control that had the focus when the video went into picture-in-picture: hiding the player drops the focus, so
+ * the control gets it back when the player shows again.
+ */
+const focusedControl = shallowRef<HTMLElement>();
+
+useEventListener(document, ['enterpictureinpicture', 'leavepictureinpicture'], (e) => {
+  if (e.type === 'enterpictureinpicture') {
+    const focused = document.activeElement;
+
+    focusedControl.value = focused instanceof HTMLElement && layerRef.value?.contains(focused) ? focused : undefined;
+  }
+
+  pictureInPictureElement.value = document.pictureInPictureElement ?? undefined;
+}, { capture: true, passive: true });
+
+/**
+ * Once the player shows again, unless something else took the focus meanwhile. v-show shows it after every watcher,
+ * and a hidden control can't take the focus, so it waits for the DOM update to end.
+ */
+watch(isPictureInPicture, async (inPictureInPicture) => {
+  const control = focusedControl.value;
+
+  if (inPictureInPicture || !control) {
+    return;
+  }
+
+  focusedControl.value = undefined;
+  await nextTick();
+
+  if (document.activeElement === document.body) {
+    control.focus();
+  }
+});
+
+/**
+ * Moves the video to a picture-in-picture window
+ */
+async function enterPictureInPicture(): Promise<void> {
+  if (mediaElementRef.value instanceof HTMLVideoElement) {
+    try {
+      await mediaElementRef.value.requestPictureInPicture();
+    } catch {
+      useSnackbar(t('anErrorHappened'), 'error');
+    }
+  }
+}
+
+const isMounted = useMounted();
+
+/**
+ * Picture-in-picture ends with the player (the video goes to the full-page player, or the playback stopped). Only a
+ * mounted player ends it: one whose navigation was abandoned while its page loaded was never shown.
+ */
+onBeforeUnmount(async () => {
+  if (isMounted.value && document.pictureInPictureElement) {
+    await document.exitPictureInPicture();
+  }
+});
 </script>
