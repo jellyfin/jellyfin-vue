@@ -69,6 +69,12 @@ export default defineConfig({
     target: 'es2024',
     cssCodeSplit: true,
     cssMinify: 'lightningcss',
+    /**
+     * The minifier takes its targets from this option (by default, from `target`: es2024 is Chrome 119, which would
+     * lower CSS that the supported browsers have, like `:dir()`), not from css.lightningcss.targets. The CSS is lowered
+     * for the browserslist once, in the transform step (css.transformer), so the minifier must not lower it again.
+     */
+    cssTarget: false,
     modulePreload: {
       polyfill: false
     },
@@ -86,6 +92,7 @@ export default defineConfig({
     }
   },
   css: {
+    transformer: 'lightningcss',
     lightningcss: {
       nonStandard: {
         deepSelectorCombinator: true

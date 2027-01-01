@@ -30,7 +30,7 @@
     "storybook": "storybook dev -p 6006 --config-dir storybook --no-open"
   },
   "browserslist": [
-    "defaults and supports es6-module"
+    "defaults and supports css-anchor-positioning"
   ],
   "dependencies": {
     "@fontsource-variable/figtree": "6.0.0",
