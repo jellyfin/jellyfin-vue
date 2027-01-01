@@ -48,7 +48,11 @@ class ClientSettingsStore extends SyncedStore<ClientSettingsState, KeysOfUnion<C
     const targetLocale = isNil(this.locale.value) ? this._BROWSER_LANGUAGE.value : this.locale.value;
 
     if (targetLocale) {
-      vuetify.locale.current.value = targetLocale;
+      /**
+       * Vuetify's messages are keyed without hyphens (see localeTransform in @jellyfin-vue/i18n: 'pt-BR' is
+       * 'ptBR'), so the language needs the same transformation to find them
+       */
+      vuetify.locale.current.value = targetLocale.replaceAll('-', '');
       await i18next.changeLanguage(targetLocale);
     }
   };
