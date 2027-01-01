@@ -30,14 +30,10 @@
           <slot name="upper-content" />
         </span>
       </JOverlay>
-      <!--
-        Shown while the card is hovered (the layer itself lets the pointer through, so it can't be hovered) or while
-        something inside it has the keyboard focus. A plain element, not a JOverlay: the components in its slots that
-        listen to their parent component's root (like ItemMenu's right click) must get the card's.
-      -->
-      <div
+      <JOverlay
         v-if="overlay && canHover"
-        class="uno-bg-background/50 uno-opacity-0 uno-grid uno-grid-rows-[1fr_auto_1fr] uno-pointer-events-none uno-transition-opacity uno-content-end uno-inset-0 uno-absolute uno-z-50 has-[:focus-visible]:uno-opacity-100 parent-hover:media-mouse:uno-opacity-100">
+        scrim
+        class="uno-opacity-0 uno-grid uno-grid-rows-[1fr_auto_1fr] uno-pointer-events-none uno-content-end has-[:focus-visible]:uno-opacity-100 parent-hover:media-mouse:uno-opacity-100">
         <!--
           Bottom-aligned 1fr/auto/1fr rows: the centre content is centred on the card when there's room and pushed up
           by the bottom buttons (which wrap on narrow cards) when there isn't; a card too short overflows at the top,
@@ -52,7 +48,7 @@
         <span class="uno-m-2 uno-flex uno-flex-wrap uno-row-start-3 uno-self-end uno-justify-end [&>*]:uno-pointer-events-auto">
           <slot name="bottom-content" />
         </span>
-      </div>
+      </JOverlay>
       <VProgressLinear
         v-if="
           !isNil(progress) && progress > 0

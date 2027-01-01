@@ -38,6 +38,7 @@
               ends-at />
           </div>
           <VRow
+            ref="actions"
             class="uno-my-4 uno-items-center"
             :class="{
               'uno-justify-center': !$vuetify.display.mdAndUp,
@@ -50,7 +51,9 @@
             <MarkPlayedButton
               :item="item"
               class="uno-mr-2" />
-            <ItemMenu :item="item" />
+            <ItemMenu
+              :item="item"
+              :context-target="actions?.$el" />
           </VRow>
           <VCol
             cols="12"
@@ -105,12 +108,15 @@
 
 <script setup lang="ts">
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api';
+import { useTemplateRef } from 'vue';
 import { useRoute } from 'vue-router';
 import { SortOrder } from '@jellyfin/sdk/lib/generated-client';
 import { getItemDetailsLink } from '#/utils/items.ts';
 import { useBaseItem } from '#/composables/apis.ts';
 import { useItemBackdrop } from '#/composables/backdrop.ts';
 import { useItemPageTitle } from '#/composables/page-title.ts';
+
+const actions = useTemplateRef('actions');
 
 const route = useRoute('/(default)/musicalbum/[itemId]');
 

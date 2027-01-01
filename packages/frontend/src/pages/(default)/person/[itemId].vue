@@ -21,6 +21,7 @@
           cols="12"
           sm="7">
           <VRow
+            ref="actions"
             justify="center"
             justify-sm="start">
             <div class="ml-sm-4 uno-flex uno-flex-col">
@@ -34,7 +35,9 @@
             </div>
             <div class="ml-sm-4 uno-my-2 uno-flex uno-items-center">
               <PlayButton :item="item" />
-              <ItemMenu :item="item" />
+              <ItemMenu
+                :item="item"
+                :context-target="actions?.$el" />
               <LikeButton :item="item" />
             </div>
           </VRow>
@@ -172,13 +175,15 @@ import {
 } from '@jellyfin/sdk/lib/generated-client';
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api';
 import { format } from 'date-fns';
-import { computed, shallowRef } from 'vue';
+import { computed, shallowRef, useTemplateRef } from 'vue';
 import { useRoute } from 'vue-router';
 import { defaultSortOrder as sortBy } from '#/utils/items.ts';
 import { useDateFns } from '#/composables/use-datefns.ts';
 import { useBaseItem } from '#/composables/apis.ts';
 import { useItemBackdrop } from '#/composables/backdrop.ts';
 import { useItemPageTitle } from '#/composables/page-title.ts';
+
+const actions = useTemplateRef('actions');
 
 const route = useRoute('/(default)/person/[itemId]');
 

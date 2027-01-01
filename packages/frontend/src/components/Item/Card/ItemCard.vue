@@ -1,5 +1,6 @@
 <template>
   <GenericItemCard
+    ref="card"
     :progress="item.Type !== BaseItemKind.Series ? progress : undefined"
     :shape="shape ?? cardType"
     :overlay="overlay"
@@ -39,6 +40,7 @@
         :item="item" />
       <ItemMenu
         :item="item"
+        :context-target="card?.$el"
         @active="isMenuOpen = true"
         @inactive="isMenuOpen = false" />
     </template>
@@ -74,7 +76,7 @@ import {
   ImageType,
   type BaseItemDto
 } from '@jellyfin/sdk/lib/generated-client';
-import { computed, shallowRef } from 'vue';
+import { computed, shallowRef, useTemplateRef } from 'vue';
 import { useTranslation } from 'i18next-vue';
 import { isNil } from '@jellyfin-vue/shared/validation';
 import {
@@ -95,6 +97,7 @@ const { item, shape, overlay, text, margin } = defineProps<{
 
 const { t } = useTranslation();
 const isMenuOpen = shallowRef(false);
+const card = useTemplateRef('card');
 
 const cardType = computed(() => getShapeFromItemType(item.Type));
 

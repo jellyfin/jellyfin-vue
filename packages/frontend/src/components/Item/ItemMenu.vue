@@ -60,7 +60,7 @@
 <script lang="ts">
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client';
 import { useClipboard, useEventListener } from '@vueuse/core';
-import { computed, getCurrentInstance, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, shallowRef, useTemplateRef, watch } from 'vue';
 import { useTranslation } from 'i18next-vue';
 import { useRoute, useRouter } from 'vue-router';
 import { isNil, isStr } from '@jellyfin-vue/shared/validation';
@@ -90,11 +90,15 @@ interface MenuOption {
 </script>
 
 <script setup lang="ts">
-const { item, outlined, queue, mediaSourceIndex } = defineProps<{
+const { item, outlined, queue, mediaSourceIndex, contextTarget } = defineProps<{
   item: BaseItemDto;
   outlined?: boolean;
   queue?: boolean;
   mediaSourceIndex?: number;
+  /**
+   * The element whose right clicks open the menu (besides the button's own), e.g. the item's card or row
+   */
+  contextTarget?: EventTarget | null;
 }>();
 
 const emit = defineEmits<{
@@ -106,7 +110,6 @@ const { t } = useTranslation();
 const router = useRouter();
 const route = useRoute();
 
-const parent = getCurrentInstance()?.parent;
 const menu = useTemplateRef('menu');
 
 /**
@@ -494,8 +497,8 @@ const options = computed(() => {
 const defaultContact = new PointerEvent('');
 
 /**
- * Right click handler for button or parent element. A right click while the menu is open only closes it: moving the
- * point first would move the closing menu.
+ * Right click handler of the button and of `contextTarget`. A right click while the menu is open only closes it: moving
+ * the point first would move the closing menu.
  */
 function onRightClick(e: MouseEvent | PointerEvent): void {
   e.stopPropagation();
@@ -524,13 +527,7 @@ function onActivatorClick(): void {
   point.value = undefined;
 }
 
-onMounted(() => {
-  const parentHtml = parent?.subTree.el;
-
-  if (parentHtml instanceof HTMLElement) {
-    useEventListener(parentHtml, 'contextmenu', onRightClick);
-  }
-});
+useEventListener(() => contextTarget, 'contextmenu', onRightClick);
 </script>
 
 <style scoped>

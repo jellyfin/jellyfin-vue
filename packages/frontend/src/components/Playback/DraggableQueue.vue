@@ -1,11 +1,12 @@
 <template>
   <JDraggableList
     :items="playbackManager.queue.value"
-    :item-key="(item: any) => item.Id ?? item.Name ?? ''"
+    :item-key="getKey"
     @reorder="onReorder">
     <template #default="{ item, index }">
       <JHover v-slot="{ isHovering }">
         <VListItem
+          :ref="(el) => setRow(getKey(item), el)"
           :title="item.Name ?? ''"
           :subtitle="getArtists(item)"
           class="uno-cursor-grab"
@@ -34,6 +35,7 @@
             <ItemMenu
               v-hide="isPlaying(index)"
               :item="item"
+              :context-target="rows.get(getKey(item))"
               queue />
           </template>
         </VListItem>
@@ -44,7 +46,33 @@
 
 <script setup lang="ts">
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client';
+import { shallowReactive, type ComponentPublicInstance } from 'vue';
 import { playbackManager } from '#/store/playback-manager.ts';
+
+/**
+ * The rows of the queue, whose right clicks open the item's menu
+ */
+const rows = shallowReactive(new Map<string, Element>());
+
+/**
+ * The key of an item in the list
+ */
+function getKey(item: BaseItemDto): string {
+  return item.Id ?? item.Name ?? '';
+}
+
+/**
+ * Keeps the row of an item in `rows` while it's rendered
+ */
+function setRow(key: string, row: Element | ComponentPublicInstance | null): void {
+  const element = row instanceof Element ? row : row?.$el;
+
+  if (element instanceof Element) {
+    rows.set(key, element);
+  } else {
+    rows.delete(key);
+  }
+}
 
 /**
  * Reorder the queue

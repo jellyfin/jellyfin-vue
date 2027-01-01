@@ -12,7 +12,9 @@
         <VCol
           cols="12"
           sm="7">
-          <VRow class="uno-flex uno-flex-col">
+          <VRow
+            ref="actions"
+            class="uno-flex uno-flex-col">
             <div class="ml-sm-4 uno-flex uno-flex-col">
               <div
                 class="text-subtitle-1 text--secondary uno-font-medium uno-capitalize">
@@ -24,7 +26,9 @@
             </div>
             <div class="ml-sm-4 uno-my-2 uno-flex uno-items-center">
               <PlayButton :item="item" />
-              <ItemMenu :item="item" />
+              <ItemMenu
+                :item="item"
+                :context-target="actions?.$el" />
               <LikeButton :item="item" />
             </div>
           </VRow>
@@ -158,13 +162,15 @@ import {
   type BaseItemDto
 } from '@jellyfin/sdk/lib/generated-client';
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api';
-import { computed, ref } from 'vue';
+import { computed, ref, useTemplateRef } from 'vue';
 import { useRoute } from 'vue-router';
 import { msToTicks } from '#/utils/time.ts';
 import { defaultSortOrder as sortBy } from '#/utils/items.ts';
 import { useBaseItem } from '#/composables/apis.ts';
 import { useItemBackdrop } from '#/composables/backdrop.ts';
 import { useItemPageTitle } from '#/composables/page-title.ts';
+
+const actions = useTemplateRef('actions');
 
 const SINGLE_MAX_LENGTH_MS = 600_000;
 const EP_MAX_LENGTH_MS = 1_800_000;

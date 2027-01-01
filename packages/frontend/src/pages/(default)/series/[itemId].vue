@@ -34,6 +34,7 @@
               ends-at />
           </div>
           <VRow
+            ref="actions"
             class="uno-my-4 uno-items-center"
             :class="{
               'uno-justify-center': !$vuetify.display.mdAndUp,
@@ -48,7 +49,9 @@
             <MarkPlayedButton
               :item="item"
               class="uno-mr-2" />
-            <ItemMenu :item="item" />
+            <ItemMenu
+              :item="item"
+              :context-target="actions?.$el" />
           </VRow>
           <VCol
             cols="12"
@@ -187,13 +190,15 @@ import type {
   BaseItemPerson
 } from '@jellyfin/sdk/lib/generated-client';
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api';
-import { computed } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 import { useRoute } from 'vue-router';
 import { getShowApi } from '@jellyfin/sdk/lib/utils/api/show-api';
 import { getItemDetailsLink, getMergedCrew } from '#/utils/items.ts';
 import { useBaseItem } from '#/composables/apis.ts';
 import { useItemBackdrop } from '#/composables/backdrop.ts';
 import { useItemPageTitle } from '#/composables/page-title.ts';
+
+const actions = useTemplateRef('actions');
 
 const route = useRoute('/(default)/series/[itemId]');
 

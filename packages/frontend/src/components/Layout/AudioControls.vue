@@ -70,6 +70,7 @@
             </div>
           </VCol>
           <VCol
+            ref="actions"
             cols="3"
             class="uno-hidden uno-items-center uno-justify-end uno-min-[960px]:flex">
             <LikeButton :item="playbackManager.currentItem.value" />
@@ -79,7 +80,8 @@
             </div>
             <ItemMenu
               :item="playbackManager.currentItem.value"
-              :media-source-index="playbackManager.currentMediaSourceIndex.value" />
+              :media-source-index="playbackManager.currentMediaSourceIndex.value"
+              :context-target="actions?.$el" />
             <VBtn
               icon
               to="/playback/music">
@@ -106,9 +108,12 @@
 
 <script setup lang="ts">
 import { isNil } from '@jellyfin-vue/shared/validation';
+import { useTemplateRef } from 'vue';
 import { usePausableEffect } from '@jellyfin-vue/ui-toolkit/composables/use-pausable-effect.ts';
 import { playbackManager } from '#/store/playback-manager.ts';
 import { getItemDetailsLink } from '#/utils/items.ts';
+
+const actions = useTemplateRef('actions');
 
 /**
  * The controls must keep reflecting the playback while the view is frozen during navigations

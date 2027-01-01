@@ -45,6 +45,7 @@
           :key="track.Id">
           <JHover v-slot="{ isHovering }">
             <tr
+              :ref="(el) => setRow(track, el)"
               :class="{ 'text-primary': isPlaying(track) }"
               @dblclick="playTracks(track)">
               <td
@@ -94,7 +95,8 @@
                   <VSpacer />
                   <ItemMenu
                     v-show="isHovering"
-                    :item="track" />
+                    :item="track"
+                    :context-target="rows.get(track)" />
                 </div>
               </td>
               <td class="text-center">
@@ -112,7 +114,7 @@
 import type {
   BaseItemDto
 } from '@jellyfin/sdk/lib/generated-client';
-import { computed } from 'vue';
+import { computed, shallowReactive, type ComponentPublicInstance } from 'vue';
 import { playbackManager } from '#/store/playback-manager.ts';
 import { getItemDetailsLink } from '#/utils/items.ts';
 import { formatTicks } from '#/utils/time.ts';
@@ -136,6 +138,22 @@ const hasMultipleDiscs = computed(() => {
 
   return false;
 });
+
+/**
+ * The rows of the tracks, whose right clicks open the track's menu
+ */
+const rows = shallowReactive(new Map<BaseItemDto, Element>());
+
+/**
+ * Keeps the row of a track in `rows` while it's rendered
+ */
+function setRow(track: BaseItemDto, row: Element | ComponentPublicInstance | null): void {
+  if (row instanceof Element) {
+    rows.set(track, row);
+  } else {
+    rows.delete(track);
+  }
+}
 
 /**
  * Check if a given BaseItemDto is playing

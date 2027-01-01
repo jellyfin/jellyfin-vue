@@ -44,6 +44,7 @@
               ends-at />
           </div>
           <VRow
+            ref="actions"
             class="uno-my-4 uno-items-center"
             :class="{
               'uno-justify-center': !$vuetify.display.mdAndUp,
@@ -64,7 +65,8 @@
               class="uno-mr-2" />
             <ItemMenu
               :item="item"
-              :media-source-index="currentSourceIndex" />
+              :media-source-index="currentSourceIndex"
+              :context-target="actions?.$el" />
           </VRow>
           <VCol
             cols="12"
@@ -302,13 +304,15 @@ import type {
   MediaSourceInfo
 } from '@jellyfin/sdk/lib/generated-client';
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api';
-import { computed, ref } from 'vue';
+import { computed, ref, useTemplateRef } from 'vue';
 import { useRoute } from 'vue-router';
 import { getItemDetailsLink, getMediaStreams, getMergedCrew } from '#/utils/items.ts';
 import { getItemizedSelect } from '#/utils/forms.ts';
 import { apiRequest, useBaseItem } from '#/composables/apis.ts';
 import { useItemBackdrop } from '#/composables/backdrop.ts';
 import { useItemPageTitle } from '#/composables/page-title.ts';
+
+const actions = useTemplateRef('actions');
 
 const route = useRoute('/(default)/item/[itemId]');
 
