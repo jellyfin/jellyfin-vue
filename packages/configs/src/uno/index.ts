@@ -36,7 +36,11 @@ export const transitions = {
   'fade': { opacity: '0' },
   'slide-x': { opacity: '0', translate: 'calc(var(--spacing) * -4) 0', timing: 'ease' },
   'slide-x-reverse': { opacity: '0', translate: 'calc(var(--spacing) * 4) 0', timing: 'ease' },
-  'slide-y': { opacity: '0', translate: '0 calc(var(--spacing) * -4)', timing: 'ease' },
+  /**
+   * Vuetify's slide-y-transition (kept by the menus that had it as VMenus), with the theme's default easing: the same
+   * curve as Vuetify's standard easing.
+   */
+  'slide-y': { opacity: '0', translate: '0 calc(var(--spacing) * -4)' },
   'slide-y-reverse': { opacity: '0', translate: '0 calc(var(--spacing) * 4)', timing: 'ease' },
   'rotated-zoom': { scale: '0', rotate: '45deg' },
   /**
