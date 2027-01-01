@@ -1,6 +1,8 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models/base-item-dto.js';
 import { t } from '@jellyfin-vue/e2e/strings';
 import { exactly, iconButton, menuButton, navigate } from './app.ts';
+import { isTopmost } from './geometry.ts';
 
 /**
  * The link of an item's title: the link named after the item that holds no picture, which a card has besides the link of
@@ -105,4 +107,21 @@ export function cardButton(card: Locator, which: 'play' | 'like' | 'played' | 'm
       return menuButton(card);
     }
   }
+}
+
+/**
+ * Checks that a card on a library page can be pressed: it is the topmost element at its centre, and a click on its title
+ * opens its item's page
+ * @param page - A page of the app on a library page
+ * @param card - The item's card
+ * @param item - The item, as the server lists it
+ */
+export async function expectCardOpens(page: Page, card: Locator, item: BaseItemDto) {
+  const name = item.Name ?? '';
+
+  expect(await isTopmost(card), 'the card is the topmost element at its centre').toBe(true);
+
+  await titleLink(page, card, name).click();
+  await expect(page).toHaveURL(url => url.hash === `#/item/${item.Id}`);
+  await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
 }

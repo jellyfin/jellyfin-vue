@@ -112,7 +112,7 @@ export abstract class SyncedStore<
   };
 
   private readonly _triggerSync = async (): Promise<void> => {
-    if (remote.auth.currentUser.value) {
+    if (remote.auth.currentUser.value && this._syncedKeys.size > 0) {
       try {
         const data = await this._fetchState();
 

@@ -1,62 +1,230 @@
 <template>
+  <!--
+    The layer is the area fixed elements are placed in (the viewport, without its scrollbars and their gutters):
+    the player is placed (and measured) inside it.
+    Its padding is the gap the player keeps by default to the corner it's placed from: the frame is positioned
+    (absolutely) in the layer's padding box, so the padding doesn't stop it from reaching the layer's edges.
+  -->
   <div
-    ref="videoContainerRef"
-    class="uno-w-100 uno-bottom-8 uno-right-8 uno-fixed uno-z-2000">
-    <JOverlay
-      scrim
-      hover
-      class="uno-flex uno-flex-col">
-      <div class="uno-flex uno-flex-row">
-        <VBtn
-          icon
-          @click.passive="playerElement.toggleFullscreenVideoPlayer">
-          <JIcon class="i-mdi:arrow-expand-all" />
-        </VBtn>
-        <VSpacer />
-        <VBtn
-          icon
-          @click.passive="playbackManager.stop">
-          <JIcon class="i-mdi:close" />
-        </VBtn>
-      </div>
+    ref="layerRef"
+    class="uno-p-8 uno-pointer-events-none uno-inset-0 uno-fixed uno-z-2000">
+    <div
+      ref="frameRef"
+      class="uno-max-w-full uno-absolute"
+      :style="frameInsets">
+      <!--
+        The player is dragged from any point that is not a button, and resized with the browser's handle, shown while a
+        mouse is over the player (and kept while it's being dragged): only its width, the height is the video's, which
+        fills the width. The controls are stacked over the video in the flow (instead of positioned out of it), so they
+        set the player's minimum width (and height).
+      -->
       <div
-        class="uno-flex uno-flex-row uno-items-center uno-justify-center">
-        <VBtn
-          icon
-          size="large"
-          @click.passive="playbackManager.setPreviousItem">
-          <JIcon class="i-mdi:skip-previous uno-text-lg" />
-        </VBtn>
-        <VBtn
-          icon
-          size="x-large"
-          @click.passive="playbackManager.playPause">
-          <JIcon
-            class="uno-text-2xl"
-            :class="{
-              'i-mdi:play': playbackManager.isPaused.value,
-              'i-mdi:pause': !playbackManager.isPaused.value,
-            }" />
-        </VBtn>
-        <VBtn
-          icon
-          size="large"
-          :disabled="!playbackManager.nextItem.value"
-          @click.passive="playbackManager.setNextItem">
-          <JIcon class="i-mdi:skip-next uno-text-lg" />
-        </VBtn>
+        ref="videoContainerRef"
+        class="uno-grid uno-max-w-full uno-min-w-min uno-w-100 uno-cursor-move uno-pointer-events-auto uno-overflow-hidden uno-touch-none [&_video]:uno-h-auto [&_video]:uno-w-full *:uno-[grid-area:1/1] hover:media-mouse:uno-resize-x"
+        :class="{ 'uno-resize-x': resize }">
+        <!--
+          The playback controls are in the middle row, between two rows that share the rest of the height equally:
+          they're centred on the video whenever there's room, and stacked under the top row (never over it) when
+          there isn't.
+        -->
+        <JOverlay
+          scrim
+          hover
+          class="uno-grid uno-grid-rows-[1fr_auto_1fr] !uno-relative">
+          <!-- Like a window's buttons: expand, then close, at the top right corner -->
+          <div class="uno-flex uno-flex-row uno-self-start">
+            <VSpacer />
+            <VBtn
+              icon
+              @click.passive="playerElement.toggleFullscreenVideoPlayer">
+              <JIcon class="i-mdi:arrow-expand-all" />
+            </VBtn>
+            <VBtn
+              icon
+              @click.passive="playbackManager.stop">
+              <JIcon class="i-mdi:close" />
+            </VBtn>
+          </div>
+          <div
+            class="uno-flex uno-flex-row uno-items-center uno-justify-center">
+            <VBtn
+              icon
+              size="large"
+              @click.passive="playbackManager.setPreviousItem">
+              <JIcon class="i-mdi:skip-previous uno-text-lg" />
+            </VBtn>
+            <VBtn
+              icon
+              size="x-large"
+              @click.passive="playbackManager.playPause">
+              <JIcon
+                class="uno-text-2xl"
+                :class="{
+                  'i-mdi:play': playbackManager.isPaused.value,
+                  'i-mdi:pause': !playbackManager.isPaused.value,
+                }" />
+            </VBtn>
+            <VBtn
+              icon
+              size="large"
+              :disabled="!playbackManager.nextItem.value"
+              @click.passive="playbackManager.setNextItem">
+              <JIcon class="i-mdi:skip-next uno-text-lg" />
+            </VBtn>
+          </div>
+        </JOverlay>
       </div>
-    </JOverlay>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { computed, shallowRef, useTemplateRef, watchEffect } from 'vue';
+import { useDraggable, useElementSize, useEventListener } from '@vueuse/core';
 import { usePausableEffect } from '@jellyfin-vue/ui-toolkit/composables/use-pausable-effect.ts';
 import { playbackManager } from '#/store/playback-manager.ts';
 import { playerElement, videoContainerRef } from '#/store/player-element.ts';
+import { playbackSettings, type MiniVideoPlayerPosition } from '#/store/settings/playback.ts';
+
+type MiniVideoPlayerPlace = Omit<MiniVideoPlayerPosition, 'width'>;
 
 /**
  * The controls must keep reflecting the playback while the view is frozen during navigations
  */
 usePausableEffect(false);
+
+const layerRef = useTemplateRef<HTMLDivElement>('layerRef');
+const frameRef = useTemplateRef<HTMLDivElement>('frameRef');
+const layerSize = useElementSize(layerRef, undefined, { box: 'border-box' });
+const layerContentSize = useElementSize(layerRef);
+/**
+ * The layer's padding (see the template): the default gap to the corner
+ */
+const gap = computed(() => (layerSize.width.value - layerContentSize.width.value) / 2);
+const frameSize = useElementSize(frameRef, undefined, { box: 'border-box' });
+/**
+ * The place while the player is being dragged or resized, measured from a top corner: while it's resized, the one
+ * opposite the resize handle (so that the handle follows the pointer). It's remembered once the gesture ends.
+ */
+const livePlace = shallowRef<MiniVideoPlayerPlace>();
+const place = computed<MiniVideoPlayerPlace>(() => livePlace.value
+  ?? playbackSettings.miniVideoPlayerPosition.value
+  ?? { x: gap.value, y: gap.value, right: true, bottom: true });
+const resize = shallowRef<{ startWidth: number }>();
+
+/**
+ * The width is set out of the template: the browser's resize handle sets it inline too, and Vue would put the
+ * template's value back every time the player renders (like while it's being resized)
+ */
+watchEffect(() => {
+  if (!videoContainerRef.value) {
+    return;
+  }
+
+  const width = playbackSettings.miniVideoPlayerPosition.value?.width;
+
+  videoContainerRef.value.style.width = width ? `${width}px` : '';
+}, { flush: 'post' });
+
+const clamp = (value: number, max: number) => Math.max(0, Math.min(value, max));
+
+const frameInsets = computed(() => {
+  const { x, y, right, bottom } = place.value;
+
+  return {
+    [right ? 'right' : 'left']: `${clamp(x, layerSize.width.value - frameSize.width.value)}px`,
+    [bottom ? 'bottom' : 'top']: `${clamp(y, layerSize.height.value - frameSize.height.value)}px`
+  };
+});
+
+/** The frame's box, relative to the layer */
+function getFrameRect(): DOMRect | undefined {
+  const layer = layerRef.value?.getBoundingClientRect();
+  const frame = frameRef.value?.getBoundingClientRect();
+
+  return layer && frame && new DOMRect(frame.left - layer.left, frame.top - layer.top, frame.width, frame.height);
+}
+
+/** The place of a box (relative to the layer), kept inside the layer and measured from its closest corner */
+function toPlace({ left, top, width, height }: DOMRect): MiniVideoPlayerPlace {
+  const x = clamp(left, layerSize.width.value - width);
+  const y = clamp(top, layerSize.height.value - height);
+  const right = x + (width / 2) > layerSize.width.value / 2;
+  const bottom = y + (height / 2) > layerSize.height.value / 2;
+
+  return {
+    x: right ? layerSize.width.value - width - x : x,
+    y: bottom ? layerSize.height.value - height - y : y,
+    right,
+    bottom
+  };
+}
+
+/** Remembers a place, with the width the user gave the player (the one remembered, unless a new one is given) */
+function savePlace(newPlace: MiniVideoPlayerPlace, width = playbackSettings.miniVideoPlayerPosition.value?.width): void {
+  playbackSettings.miniVideoPlayerPosition.value = { ...newPlace, width };
+}
+
+/** Remembers where the frame is now, measured from its closest corner */
+function rememberPlace(width?: number): void {
+  const rect = getFrameRect();
+
+  if (rect) {
+    savePlace(toPlace(rect), width);
+  }
+
+  livePlace.value = undefined;
+}
+
+useDraggable(frameRef, {
+  handle: videoContainerRef,
+  preventDefault: true,
+  onStart: (_, e) => {
+    /**
+     * The overlay and the video cover the whole player, so the player itself (the handle these events are listened
+     * on) is only hit where the browser draws its resize handle: that press resizes it instead
+     */
+    const rect = getFrameRect();
+
+    if (e.target === e.currentTarget && videoContainerRef.value && rect) {
+      resize.value = { startWidth: videoContainerRef.value.getBoundingClientRect().width };
+      /**
+       * The browser draws the handle at the end of the bottom edge: at its left in right-to-left text
+       */
+      livePlace.value = getComputedStyle(videoContainerRef.value).direction === 'rtl'
+        ? { x: layerSize.width.value - rect.right, y: rect.top, right: true, bottom: false }
+        : { x: rect.left, y: rect.top, right: false, bottom: false };
+
+      return false;
+    }
+
+    if ((e.target as Element).closest('button')) {
+      return false;
+    }
+  },
+  onMove: ({ x, y }) => {
+    const layer = layerRef.value?.getBoundingClientRect();
+
+    if (layer) {
+      livePlace.value = { x: x - layer.left, y: y - layer.top, right: false, bottom: false };
+    }
+  },
+  onEnd: () => {
+    if (livePlace.value) {
+      rememberPlace();
+    }
+  }
+});
+
+useEventListener(() => (resize.value ? globalThis : undefined), ['pointerup', 'pointercancel'], () => {
+  const width = videoContainerRef.value?.getBoundingClientRect().width;
+
+  if (width === undefined || width === resize.value?.startWidth) {
+    livePlace.value = undefined;
+  } else {
+    rememberPlace(width);
+  }
+
+  resize.value = undefined;
+}, { capture: true });
 </script>
