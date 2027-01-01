@@ -1,0 +1,29 @@
+{
+  "name": "@jellyfin-vue/e2e",
+  "description": "The shared part of the end-to-end tests of Jellyfin Vue: the servers in Docker, the test media and the fixtures of Playwright Test",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./fixtures": "./src/fixtures.ts",
+    "./global-setup": "./src/global-setup.ts",
+    "./media": "./src/media/recipes.ts",
+    "./strings": "./src/strings.ts",
+    "./users": "./src/server/users.ts",
+    "./wait": "./src/wait.ts"
+  },
+  "scripts": {
+    "check:types": "vue-tsc",
+    "clean": "node src/clean.ts",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "lint:inspect": "eslint-config-inspector"
+  },
+  "devDependencies": {
+    "@jellyfin-vue/configs": "workspace:*",
+    "@jellyfin-vue/i18n": "workspace:*",
+    "@jellyfin/sdk": "catalog:runtime",
+    "@playwright/test": "catalog:development",
+    "i18next": "catalog:runtime",
+    "testcontainers": "catalog:development"
+  }
+}

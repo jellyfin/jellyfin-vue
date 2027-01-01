@@ -15,7 +15,10 @@
   "type": "module",
   "scripts": {
     "analyze:cycles": "pnpm -r --if-present --no-bail analyze:cycles",
+    "bench": "pnpm -r --if-present --no-bail bench",
     "check:types": "pnpm -r --if-present --no-bail check:types",
+    "clean": "pnpm -r --if-present --no-bail run clean",
+    "e2e": "pnpm -r --if-present --no-bail e2e",
     "i18n:check": "pnpm -r --if-present --no-bail i18n:check",
     "lint": "pnpm -r --if-present --no-bail lint",
     "lint:fix": "pnpm -r --if-present --no-bail lint:fix",
