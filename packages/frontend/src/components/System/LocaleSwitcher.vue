@@ -2,14 +2,18 @@
   <JTooltip
     :text="t('language')"
     :position="bottom ? 'bottom' : 'top'">
-    <VBtn
-      icon
-      :variant="elevated ? 'elevated' : undefined"
-      :size="large ? 'large' : 'small'"
-      :color="elevated ? undefined : 'primary'">
-      <JIcon class="i-mdi:language" />
-      <VMenu>
-        <VList class="overflow-y-auto list">
+    <JMenu>
+      <VBtn
+        icon
+        :variant="elevated ? 'elevated' : undefined"
+        :size="large ? 'large' : 'small'"
+        :color="elevated ? undefined : 'primary'">
+        <JIcon class="i-mdi:language" />
+      </VBtn>
+      <template #content>
+        <VList
+          class="overflow-y-auto list"
+          v-bind="{ autofocus: true }">
           <VListItem
             :title="$t('auto')"
             @click="clientSettings.locale.value = undefined" />
@@ -21,8 +25,8 @@
             :title="getLocaleNativeName(item) ?? `${$t('unknown')} (${item})`"
             @click="clientSettings.locale.value = item" />
         </VList>
-      </VMenu>
-    </VBtn>
+      </template>
+    </JMenu>
   </JTooltip>
 </template>
 
