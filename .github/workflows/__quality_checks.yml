@@ -48,6 +48,77 @@ jobs:
       - name: Run ${{ matrix.command }} ⚙️
         run: corepack pnpm ${{ matrix.command }}
 
+  e2e_browsers:
+    name: List the browsers of the end-to-end tests 🌐
+    runs-on: ubuntu-latest
+    outputs:
+      browsers: ${{ steps.list.outputs.browsers }}
+
+    steps:
+      - name: Checkout ⬇️
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+          show-progress: false
+          persist-credentials: false
+          sparse-checkout: packages/configs/src/playwright-projects.json
+          sparse-checkout-cone-mode: false
+          # Untrusted fork code runs here: keep the caller's permissions and secrets minimal. See https://gh.io/securely-using-pull_request_target
+          allow-unsafe-pr-checkout: true # zizmor: ignore[unsafe-checkout] see the SECURITY note in pull_request.yml
+
+      - name: List the browsers 🌐
+        id: list
+        # The projects of the end-to-end configuration, each named after the browser `playwright install` gets
+        run: echo "browsers=$(jq -c '[.[][].name]' packages/configs/src/playwright-projects.json)" >> "$GITHUB_OUTPUT"
+
+  e2e:
+    name: Run e2e in ${{ matrix.browser }} 🎭
+    needs: e2e_browsers
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: ${{ fromJSON(needs.e2e_browsers.outputs.browsers) }}
+
+    steps:
+      - name: Checkout ⬇️
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+          show-progress: false
+          persist-credentials: false
+          # Untrusted fork code runs here: keep the caller's permissions and secrets minimal. See https://gh.io/securely-using-pull_request_target
+          allow-unsafe-pr-checkout: true # zizmor: ignore[unsafe-checkout] see the SECURITY note in pull_request.yml
+
+      - name: Setup node environment ⚙️
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          check-latest: true
+
+      - name: Install dependencies 📦
+        run: corepack pnpm ci
+
+      - name: Install ${{ matrix.browser }} 🌐
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: corepack pnpm --filter @jellyfin-vue/e2e exec playwright install --with-deps "$BROWSER"
+
+      - name: Run e2e ⚙️
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: corepack pnpm e2e --project "$BROWSER"
+
+      - name: Upload the report ⬆️
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-${{ matrix.browser }}
+          path: |
+            packages/*/playwright-report
+            packages/*/test-results
+          if-no-files-found: ignore
+
   static:
     name: Static checks 🔎
     # zizmor and actionlint run through Docker
