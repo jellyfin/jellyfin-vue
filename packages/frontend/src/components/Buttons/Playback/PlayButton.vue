@@ -7,7 +7,7 @@
       icon
       :loading="loading"
       :disabled="disabled"
-      @click.prevent="playOrResume">
+      @click="playOrResume">
       <JIcon
         v-if="shuffle"
         class="i-mdi-shuffle" />

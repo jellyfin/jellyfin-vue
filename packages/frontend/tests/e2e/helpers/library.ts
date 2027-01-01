@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { t } from '@jellyfin-vue/e2e/strings';
-import { exactly, menuButton, navigate } from './app.ts';
+import { exactly, iconButton, menuButton, navigate } from './app.ts';
 
 /**
  * The link of an item's title: the link named after the item that holds no picture, which a card has besides the link of
@@ -82,4 +82,27 @@ export function toolbarButton(page: Page, which: 'type' | 'sort' | 'filter') {
   }
 
   return which === 'filter' ? buttons.last() : buttons.nth(1);
+}
+
+/**
+ * A button of an item's card, shown while the pointer is over the card. Known gap: the card's icon buttons have no
+ * accessible name yet, so they are found by their icon (the menu's, by what it opens)
+ * @param card - An item's card
+ * @param which - Which button of the card: the play button over the picture, the like or played button, or the menu's
+ */
+export function cardButton(card: Locator, which: 'play' | 'like' | 'played' | 'menu') {
+  switch (which) {
+    case 'play': {
+      return iconButton(card, 'play');
+    }
+    case 'like': {
+      return iconButton(card, 'heart').or(iconButton(card, 'heart-outline'));
+    }
+    case 'played': {
+      return iconButton(card, 'check');
+    }
+    case 'menu': {
+      return menuButton(card);
+    }
+  }
 }

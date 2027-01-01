@@ -3,48 +3,57 @@
     :class="{
       'uno-m-2': margin
     }">
-    <Component
-      :is="to ? 'router-link' : 'div'"
-      :to="to"
-      :class="{
-        'uno-color-unset uno-decoration-none': to,
-        'uno-cursor-pointer': hasClick
-      }">
-      <div
-        :class="shape"
-        class="elevation-2 uno-bg-menu">
+    <div
+      :class="shape"
+      class="elevation-2 uno-parent uno-bg-menu has-[>a:focus-visible]:uno-outline-2 has-[>a:focus-visible]:uno-outline-primary has-[>a:focus-visible]:uno-outline-offset-2 has-[>a:focus-visible]:uno-outline-solid">
+      <!--
+        The shape's paint containment clips the link's own focus ring, so the ring is drawn on the shape while the link
+        has keyboard focus. The overlays above the link let the pointer through to it except on their content: the
+        card's buttons aren't inside the link, so they work as buttons and the rest of the card is a real link.
+      -->
+      <Component
+        :is="to ? 'router-link' : 'div'"
+        :to="to"
+        class="uno-inset-0 uno-absolute"
+        :class="{
+          'uno-color-unset uno-decoration-none': to,
+          'uno-cursor-pointer': hasClick
+        }">
         <JSlot class="align-center card-content uno-flex uno-h-full uno-w-full uno-justify-center !uno-m-0">
           <slot name="image" />
         </JSlot>
-        <JOverlay
-          v-if="$slots['upper-content']?.({}).length"
-          class="uno-p-2 uno-top-0">
-          <span class="uno-flex uno-items-center">
-            <slot name="upper-content" />
-          </span>
-        </JOverlay>
-        <JOverlay
-          v-if="overlay && canHover"
-          hover
-          scrim
-          class="uno-flex uno-justify-center">
-          <span class="uno-self-center">
-            <slot name="center-content" />
-          </span>
-          <span class="uno-m-2 uno-bottom-0 uno-right-0 uno-absolute">
-            <slot name="bottom-content" />
-          </span>
-        </JOverlay>
-        <VProgressLinear
-          v-if="
-            !isNil(progress) && progress > 0
-          "
-          :model-value="progress"
-          absolute
-          location="bottom"
-          class="uno-z-50" />
+      </Component>
+      <JOverlay
+        v-if="$slots['upper-content']?.({}).length"
+        class="uno-p-2 uno-pointer-events-none uno-top-0">
+        <span class="uno-flex uno-items-center">
+          <slot name="upper-content" />
+        </span>
+      </JOverlay>
+      <!--
+        Shown while the card is hovered (the layer itself lets the pointer through, so it can't be hovered) or while
+        something inside it has the keyboard focus. A plain element, not a JOverlay: the components in its slots that
+        listen to their parent component's root (like ItemMenu's right click) must get the card's.
+      -->
+      <div
+        v-if="overlay && canHover"
+        class="uno-bg-background/50 uno-opacity-0 uno-flex uno-pointer-events-none uno-transition-opacity uno-inset-0 uno-justify-center uno-absolute uno-z-50 has-[:focus-visible]:uno-opacity-100 parent-hover:media-mouse:uno-opacity-100">
+        <span class="uno-pointer-events-auto uno-self-center">
+          <slot name="center-content" />
+        </span>
+        <span class="uno-m-2 uno-pointer-events-auto uno-bottom-0 uno-right-0 uno-absolute">
+          <slot name="bottom-content" />
+        </span>
       </div>
-    </Component>
+      <VProgressLinear
+        v-if="
+          !isNil(progress) && progress > 0
+        "
+        :model-value="progress"
+        absolute
+        location="bottom"
+        class="uno-pointer-events-none uno-z-50" />
+    </div>
     <div
       v-if="$slots.title || ($slots.title && $slots.subtitle)"
       class="uno-mt-2 uno-px-1 uno-text-center uno-text-nowrap uno-text-ellipsis uno-overflow-hidden">

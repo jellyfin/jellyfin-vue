@@ -5,7 +5,7 @@
     icon
     :loading="loading"
     size="small"
-    @click.stop.prevent="isPlayed = !isPlayed">
+    @click.stop="isPlayed = !isPlayed">
     <JIcon class="i-mdi:check" />
   </VBtn>
 </template>

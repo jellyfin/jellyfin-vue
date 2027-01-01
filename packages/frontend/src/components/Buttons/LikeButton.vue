@@ -4,7 +4,7 @@
     :size="size"
     :color="isFavorite ? 'primary' : undefined"
     :loading="loading"
-    @click.stop.prevent="isFavorite = !isFavorite">
+    @click.stop="isFavorite = !isFavorite">
     <JIcon :class="isFavorite ? 'i-mdi:heart' : 'i-mdi:heart-outline'" />
   </VBtn>
 </template>
