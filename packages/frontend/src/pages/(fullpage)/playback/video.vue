@@ -1,6 +1,6 @@
 <template>
   <div
-    ref="videoContainerRef"
+    ref="containerRef"
     class="fill-height uno-bg-player uno-flex uno-justify-center !uno-h-screen"
     :class="{ 'uno-cursor-none': !overlay }"
     @mousemove.passive="handleMouseMove"
@@ -118,13 +118,13 @@
 <script setup lang="ts">
 import { BaseItemKind } from '@jellyfin/sdk/lib/generated-client';
 import { useTimeoutFn } from '@vueuse/core';
-import { computed, shallowRef, watch } from 'vue';
+import { computed, shallowRef, useTemplateRef, watch } from 'vue';
 import { playbackGuard } from '#/plugins/router/middlewares/playback.ts';
 import {
   mediaControls
 } from '#/store/index.ts';
 import { playbackManager } from '#/store/playback-manager.ts';
-import { playerElement, videoContainerRef } from '#/store/player-element.ts';
+import { playerElement, useVideoContainer } from '#/store/player-element.ts';
 import { getEndsAtTime, msToTicks } from '#/utils/time.ts';
 import { usePlayback } from '#/composables/use-playback.ts';
 
@@ -141,6 +141,9 @@ definePage({
 });
 
 const { fullscreen } = usePlayback();
+const containerRef = useTemplateRef<HTMLDivElement>('containerRef');
+
+useVideoContainer(containerRef);
 
 const osd = shallowRef(true);
 const subtitleSelectionButtonOpened = shallowRef(false);

@@ -7,7 +7,7 @@
 import ASSSUB from 'assjs';
 import { PgsRenderer } from 'libpgs';
 import pgssubWorker from 'libpgs/dist/libpgs.worker.js?url';
-import { computed, nextTick, shallowRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, watch, type ShallowRef } from 'vue';
 import { SubtitleDeliveryMethod } from '@jellyfin/sdk/lib/generated-client/models/subtitle-delivery-method';
 import { computedAsync, useFullscreen } from '@vueuse/core';
 import { MediaStreamType } from '@jellyfin/sdk/lib/generated-client';
@@ -50,6 +50,24 @@ export interface PlaybackExternalTrack extends PlaybackTrack {
 }
 
 export const videoContainerRef = shallowRef<HTMLDivElement>();
+
+/**
+ * Gives the video (see PlayerElement, which moves it into videoContainerRef) to a player's container once the player
+ * is mounted, instead of through a template ref: Vue can set a template ref before the player is in the document (if
+ * it renders again during the transition of the page it replaces), and the video, moved into a detached element, would
+ * be paused. The video is only taken back if the container still has it: a player that was never mounted (its
+ * navigation was abandoned while its page loaded) never had it.
+ */
+export function useVideoContainer(container: Readonly<ShallowRef<HTMLDivElement | null>>): void {
+  onMounted(() => {
+    videoContainerRef.value = container.value ?? undefined;
+  });
+  onBeforeUnmount(() => {
+    if (videoContainerRef.value === (container.value ?? undefined)) {
+      videoContainerRef.value = undefined;
+    }
+  });
+}
 
 /**
  * == CLASS CONSTRUCTOR ==

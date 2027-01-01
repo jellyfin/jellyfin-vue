@@ -23,7 +23,7 @@
         positioned out of it), so they set the player's minimum width (and height).
       -->
       <div
-        ref="videoContainerRef"
+        ref="containerRef"
         class="uno-grid uno-max-w-full uno-min-w-min uno-w-100 uno-cursor-move uno-pointer-events-auto uno-overflow-hidden uno-touch-none [&_video]:uno-h-auto [&_video]:uno-w-full *:uno-[grid-area:1/1] hover:media-mouse:uno-resize-x"
         :class="{ 'uno-resize-x': resize }">
         <!--
@@ -112,7 +112,7 @@ import { usePausableEffect } from '@jellyfin-vue/ui-toolkit/composables/use-paus
 import { useSnackbar } from '#/composables/use-snackbar.ts';
 import { mediaElementRef } from '#/store/index.ts';
 import { playbackManager } from '#/store/playback-manager.ts';
-import { playerElement, videoContainerRef } from '#/store/player-element.ts';
+import { playerElement, useVideoContainer } from '#/store/player-element.ts';
 import { playbackSettings, type MiniVideoPlayerPosition } from '#/store/settings/playback.ts';
 
 type MiniVideoPlayerPlace = Omit<MiniVideoPlayerPosition, 'width'>;
@@ -125,6 +125,7 @@ usePausableEffect(false);
 const { t } = useTranslation();
 const layerRef = useTemplateRef<HTMLDivElement>('layerRef');
 const frameRef = useTemplateRef<HTMLDivElement>('frameRef');
+const containerRef = useTemplateRef<HTMLDivElement>('containerRef');
 const gripRef = useTemplateRef('gripRef');
 const layerSize = useElementSize(layerRef, undefined, { box: 'border-box' });
 const layerContentSize = useElementSize(layerRef);
@@ -140,18 +141,20 @@ const place = computed<MiniVideoPlayerPlace>(() => livePlace.value
   ?? { x: gap.value, y: gap.value, right: true, bottom: true });
 const resize = shallowRef<{ startWidth: number }>();
 
+useVideoContainer(containerRef);
+
 /**
  * The width is set out of the template: the browser's resize handle sets it inline too, and Vue would put the
  * template's value back every time the player renders (like while it's being resized)
  */
 watchEffect(() => {
-  if (!videoContainerRef.value) {
+  if (!containerRef.value) {
     return;
   }
 
   const width = playbackSettings.miniVideoPlayerPosition.value?.width;
 
-  videoContainerRef.value.style.width = width ? `${width}px` : '';
+  containerRef.value.style.width = width ? `${width}px` : '';
 }, { flush: 'post' });
 
 const clamp = (value: number, max: number) => Math.max(0, Math.min(value, max));
@@ -227,7 +230,7 @@ function onGripKeydown(e: KeyboardEvent): void {
 }
 
 useDraggable(frameRef, {
-  handle: videoContainerRef,
+  handle: containerRef,
   preventDefault: true,
   onStart: (_, e) => {
     /**
@@ -236,12 +239,12 @@ useDraggable(frameRef, {
      */
     const rect = getFrameRect();
 
-    if (e.target === e.currentTarget && videoContainerRef.value && rect) {
-      resize.value = { startWidth: videoContainerRef.value.getBoundingClientRect().width };
+    if (e.target === e.currentTarget && containerRef.value && rect) {
+      resize.value = { startWidth: containerRef.value.getBoundingClientRect().width };
       /**
        * The browser draws the handle at the end of the bottom edge: at its left in right-to-left text
        */
-      livePlace.value = getComputedStyle(videoContainerRef.value).direction === 'rtl'
+      livePlace.value = getComputedStyle(containerRef.value).direction === 'rtl'
         ? { x: layerSize.width.value - rect.right, y: rect.top, right: true, bottom: false }
         : { x: rect.left, y: rect.top, right: false, bottom: false };
 
@@ -269,7 +272,7 @@ useDraggable(frameRef, {
 });
 
 useEventListener(() => (resize.value ? globalThis : undefined), ['pointerup', 'pointercancel'], () => {
-  const width = videoContainerRef.value?.getBoundingClientRect().width;
+  const width = containerRef.value?.getBoundingClientRect().width;
 
   if (width === undefined || width === resize.value?.startWidth) {
     livePlace.value = undefined;
