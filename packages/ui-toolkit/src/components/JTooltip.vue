@@ -22,7 +22,7 @@
 
 <script setup lang="ts">
 import { shallowRef, useTemplateRef, watch } from 'vue';
-import JAnchor from './JAnchor.vue';
+import JAnchor from './JAnchor/JAnchor.vue';
 import JHover from './JHover.vue';
 import JSlot from './JSlot.vue';
 import type { JAnchorProps } from '#/types.d.ts';

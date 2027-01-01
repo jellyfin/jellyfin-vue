@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/vue3';
 import { shallowRef } from 'vue';
-import JAnchor from '#/components/JAnchor.vue';
+import JAnchor from '#/components/JAnchor/JAnchor.vue';
 
 const meta: Meta<typeof JAnchor> = {
   component: JAnchor

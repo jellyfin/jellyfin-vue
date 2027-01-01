@@ -52,8 +52,8 @@ const isSupported = CSS.supports('position-area', 'bottom');
 
 <script setup lang="ts">
 import { useId } from 'vue';
-import JSlot from './JSlot.vue';
-import JTransition, { type JTransitionProps } from './JTransition.vue';
+import JSlot from '../JSlot.vue';
+import JTransition, { type JTransitionProps } from '../JTransition.vue';
 import type { JAnchorProps } from '#/types.d.ts';
 
 defineOptions({ inheritAttrs: false });
