@@ -25,7 +25,52 @@ const easeInOutPoints = Array.from({ length: 16 }, (_, index) => {
 });
 const scrimDirections = { t: 'top', r: 'right', b: 'bottom', l: 'left' };
 
+/**
+ * The named transitions (JTransition's `name`), each defined once: the state it enters from and leaves to (its
+ * hidden state) and its timing. `uno-transition-<name>` sets the hidden state as CSS variables and transitions the
+ * properties, and `uno-transition-hidden` applies the hidden state. The same transition then runs with Vue's
+ * <Transition> classes (enter-from/leave-to: hidden; enter/leave-active: the transition).
+ * The properties a transition doesn't change are left at their normal value (`none`, or opacity 1), so they don't
+ * transition at all: a fade only transitions opacity. `timing` is a key of the theme's `ease` (the default when
+ * omitted) or a CSS timing function.
+ */
+export const transitions = {
+  'fade': { opacity: '0' },
+  'slide-x': { opacity: '0', translate: 'calc(var(--spacing) * -4) 0', timing: 'ease' },
+  'slide-x-reverse': { opacity: '0', translate: 'calc(var(--spacing) * 4) 0', timing: 'ease' },
+  'slide-y': { opacity: '0', translate: '0 calc(var(--spacing) * -4)', timing: 'ease' },
+  'slide-y-reverse': { opacity: '0', translate: '0 calc(var(--spacing) * 4)', timing: 'ease' },
+  'rotated-zoom': { scale: '0', rotate: '45deg' }
+} satisfies Record<string, { opacity?: string; translate?: string; scale?: string; rotate?: string; timing?: string }>;
+
+/**
+ * A transition's hidden state and timing, as the CSS variables `uno-transition-hidden` reads
+ */
+function transitionVariables(name: keyof typeof transitions, theme: Theme): Record<string, string | undefined> {
+  const { opacity = '1', translate = 'none', scale = 'none', rotate = 'none', timing } = transitions[name] as { opacity?: string; translate?: string; scale?: string; rotate?: string; timing?: string };
+  const ease = theme.ease;
+
+  return {
+    '--j-transition-opacity': opacity,
+    '--j-transition-translate': translate,
+    '--j-transition-scale': scale,
+    '--j-transition-rotate': rotate,
+    '--j-transition-timing': (timing && ease?.[timing]) ?? timing ?? theme.default?.transition?.timingFunction
+  };
+}
+
+const hiddenState = {
+  opacity: 'var(--j-transition-opacity)',
+  translate: 'var(--j-transition-translate)',
+  scale: 'var(--j-transition-scale)',
+  rotate: 'var(--j-transition-rotate)'
+};
+
 export const defaultConfig = defineConfig<Theme>({
+  /**
+   * JTransition builds the class of its transition at runtime, from the name: every one is generated
+   */
+  safelist: Object.keys(transitions).map(name => `!uno-transition-${name}`),
   content: {
     pipeline: {
       include: [
@@ -51,6 +96,26 @@ export const defaultConfig = defineConfig<Theme>({
     transformerVariantGroup()
   ],
   rules: [
+    [
+      /^transition-(.+)$/,
+      ([, name], { theme }) => {
+        if (!name || !Object.hasOwn(transitions, name)) {
+          return;
+        }
+
+        return {
+          ...transitionVariables(name as keyof typeof transitions, theme),
+          /**
+           * display and overlay only transition on popovers (with transition-behavior: allow-discrete)
+           */
+          'transition-property': 'opacity, translate, scale, rotate, display, overlay',
+          'transition-duration': theme.default?.transition?.duration,
+          'transition-timing-function': 'var(--j-transition-timing)'
+        };
+      },
+      { prefix: 'uno-' }
+    ],
+    ['uno-transition-hidden', hiddenState],
     ['uno-duration-default', { 'transition-duration': 'var(--j-theme-transition-duration)' }],
     [
       /^bg-scrim-to-([trbl])-([^/]+)(?:\/(\d+))?$/,

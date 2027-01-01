@@ -2,10 +2,10 @@
   <component
     :is="group ? TransitionGroup : VTransition"
     :duration="isDisabled ? 0 : undefined"
-    :enter-from-class
-    :enter-active-class
-    :leave-active-class="enterActiveClass"
-    :leave-to-class="enterFromClass"
+    :enter-from-class="hiddenClass"
+    :enter-active-class="transitionClass"
+    :leave-active-class="transitionClass"
+    :leave-to-class="hiddenClass"
     v-bind="$attrs">
     <!-- Transition only supports a single child, so we handle a possible misuse here wrapping if necessary -->
     <span v-if="$slots.default?.({})?.length > 1 && !group">
@@ -17,10 +17,11 @@
 
 <script lang="ts">
 import { Transition, TransitionGroup, type TransitionProps, computed, type DefineComponent } from 'vue';
+import type { transitions } from '@jellyfin-vue/configs/uno';
 import { prefersNoMotion, isSlow } from '#/store/index.ts';
 
 interface Props {
-  name?: 'fade' | 'rotated-zoom' | 'slide-y' | 'slide-y-reverse' | 'slide-x' | 'slide-x-reverse';
+  name?: keyof typeof transitions;
   /**
    * If the component needs to be rendered as a TransitionGroup
    */
@@ -36,6 +37,8 @@ const forcedDisable = computed(() => prefersNoMotion.value || isSlow.value);
 </script>
 
 <script setup lang="ts">
+defineOptions({ inheritAttrs: false });
+
 const { name = 'fade', group, disabled } = defineProps<Props>();
 // https://github.com/vuejs/language-tools/issues/4814#issuecomment-2336324561
 const VTransition = Transition as unknown as DefineComponent<TransitionProps>;
@@ -48,61 +51,9 @@ const VTransition = Transition as unknown as DefineComponent<TransitionProps>;
  * An empty string is used since Vue applies its default classes (v-enter-from...) for undefined values.
  */
 const isDisabled = computed(() => forcedDisable.value || disabled);
-
-/* Equivalent to *-enter-from class */
-const enterFromClass = computed(() => {
-  if (isDisabled.value) {
-    return '';
-  }
-
-  switch (name) {
-    case 'slide-x': {
-      return '!-uno-translate-x-4 !uno-opacity-0';
-    }
-    case 'slide-x-reverse': {
-      return '!uno-translate-x-4 !uno-opacity-0';
-    }
-    case 'slide-y': {
-      return '!-uno-translate-y-4 !uno-opacity-0';
-    }
-    case 'slide-y-reverse': {
-      return '!uno-translate-y-4 !uno-opacity-0';
-    }
-    case 'rotated-zoom': {
-      return '!uno-scale-0 !uno-rotate-45';
-    }
-    case 'fade': {
-      return '!uno-opacity-0';
-    }
-    default: {
-      return;
-    }
-  }
-});
-
-/* Equivalent to *-enter-active class */
-const baseTransform = '!uno-transform-origin-center !uno-translate-z-0';
-const enterActiveClass = computed(() => {
-  if (isDisabled.value) {
-    return '';
-  }
-
-  switch (name) {
-    case 'slide-x-reverse':
-    case 'slide-y-reverse':
-    case 'slide-y':
-    case 'slide-x': {
-      return `!uno-transition-property-[opacity,transform] !uno-duration-default ${baseTransform}`;
-    }
-    case 'rotated-zoom': {
-      return `!uno-transition-transform ${baseTransform}`;
-    }
-    case 'fade': {
-      return '!uno-transition-opacity';
-    }
-    default: {
-      return;
-    }
-  }
-});
+/**
+ * Important, so they win over the element's own classes.
+ */
+const transitionClass = computed(() => (isDisabled.value ? '' : `!uno-transition-${name}`));
+const hiddenClass = computed(() => (isDisabled.value ? '' : '!uno-transition-hidden'));
 </script>
