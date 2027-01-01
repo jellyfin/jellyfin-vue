@@ -1,49 +1,49 @@
 <template>
-  <AppBarButtonLayout
+  <JMenu
     v-if="showButton"
-    :color="buttonColor">
-    <template #icon>
-      <JProgressCircular
-        v-if="!buttonColor"
-        class="uno-w-full"
-        indeterminate />
-      <JIcon
-        v-else
-        class="i-mdi:check" />
-      <VMenu
-        v-model="menu"
-        :close-on-content-click="false"
-        persistent
-        :transition="'slide-y-transition'"
-        location="bottom"
-        :z-index="1006">
-        <VCard min-width="25em">
-          <VList>
-            <VListItem
-              v-for="task in UITaskList"
-              :key="`${task.id}`"
-              :title="task.text">
-              <template #append>
-                <VListItemAction>
-                  <JProgressCircular
-                    v-if="task.progress !== 100"
-                    class="uno-w-15"
-                    :indeterminate="!!task.progress"
-                    :value="task.progress" />
-                  <JIcon
-                    v-else
-                    class="i-mdi:check" />
-                </VListItemAction>
-              </template>
-            </VListItem>
-          </VList>
-        </VCard>
-      </VMenu>
+    v-model="menu"
+    position="bottom"
+    transition="slide-y"
+    :close-on-content-click="false"
+    persistent>
+    <AppBarButtonLayout :color="buttonColor">
+      <template #icon>
+        <JProgressCircular
+          v-if="!buttonColor"
+          class="uno-w-full"
+          indeterminate />
+        <JIcon
+          v-else
+          class="i-mdi:check" />
+      </template>
+      <template #tooltip>
+        <span>{{ $t('runningTasks') }}</span>
+      </template>
+    </AppBarButtonLayout>
+    <template #content>
+      <VCard class="uno-max-w-full">
+        <VList v-bind="{ autofocus: true }">
+          <VListItem
+            v-for="task in UITaskList"
+            :key="`${task.id}`"
+            :title="task.text">
+            <template #append>
+              <VListItemAction>
+                <JProgressCircular
+                  v-if="task.progress !== 100"
+                  class="uno-w-15"
+                  :indeterminate="!!task.progress"
+                  :value="task.progress" />
+                <JIcon
+                  v-else
+                  class="i-mdi:check" />
+              </VListItemAction>
+            </template>
+          </VListItem>
+        </VList>
+      </VCard>
     </template>
-    <template #tooltip>
-      <span>{{ $t('runningTasks') }}</span>
-    </template>
-  </AppBarButtonLayout>
+  </JMenu>
 </template>
 
 <script setup lang="ts">

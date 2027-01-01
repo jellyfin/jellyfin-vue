@@ -1,52 +1,57 @@
 <template>
-  <AppBarButtonLayout v-if="auth.currentUser.value">
-    <template #icon>
-      <UserImage
-        :size="40"
-        rounded />
-      <VMenu location="bottom">
-        <VList
-          class="uno-min-w-50"
-          density="compact">
-          <VListItem>
-            <template #prepend>
-              <UserImage
-                :size="40"
-                rounded />
-            </template>
-            <template #title>
-              <VListItemTitle class="uno-text-base uno-tracking-wide uno-font-normal uno-transform-none">
-                {{ auth.currentUser.value.Name }}
-              </VListItemTitle>
-            </template>
-            <template
-              v-if="auth.currentUser.value.Policy?.IsAdministrator"
-              #subtitle>
-              <VListItemSubtitle>
-                {{ $t('administrator') }}
-                <JIcon class="i-mdi:key-chain uno-text-sm" />
-              </VListItemSubtitle>
-            </template>
-          </VListItem>
-          <VDivider class="uno-my-2" />
-          <VListItem
-            v-for="(item, index) in menuItems"
-            :key="`bottomMenuItems-${index}`"
-            :title="item.title"
-            @click="item.action">
-            <template #prepend>
-              <JIcon
-                :class="item.icon"
-                class="uno-w-10" />
-            </template>
-          </VListItem>
-        </VList>
-      </VMenu>
+  <JMenu
+    v-if="auth.currentUser.value"
+    position="bottom">
+    <AppBarButtonLayout>
+      <template #icon>
+        <UserImage
+          :size="40"
+          rounded />
+      </template>
+      <template #tooltip>
+        {{ auth.currentUser.value.Name }}
+      </template>
+    </AppBarButtonLayout>
+    <template #content>
+      <VList
+        class="uno-min-w-50"
+        density="compact"
+        v-bind="{ autofocus: true }">
+        <VListItem>
+          <template #prepend>
+            <UserImage
+              :size="40"
+              rounded />
+          </template>
+          <template #title>
+            <VListItemTitle class="uno-text-base uno-tracking-wide uno-font-normal uno-transform-none">
+              {{ auth.currentUser.value.Name }}
+            </VListItemTitle>
+          </template>
+          <template
+            v-if="auth.currentUser.value.Policy?.IsAdministrator"
+            #subtitle>
+            <VListItemSubtitle>
+              {{ $t('administrator') }}
+              <JIcon class="i-mdi:key-chain uno-text-sm" />
+            </VListItemSubtitle>
+          </template>
+        </VListItem>
+        <VDivider class="uno-my-2" />
+        <VListItem
+          v-for="(item, index) in menuItems"
+          :key="`bottomMenuItems-${index}`"
+          :title="item.title"
+          @click="item.action">
+          <template #prepend>
+            <JIcon
+              :class="item.icon"
+              class="uno-w-10" />
+          </template>
+        </VListItem>
+      </VList>
     </template>
-    <template #tooltip>
-      {{ auth.currentUser.value.Name }}
-    </template>
-  </AppBarButtonLayout>
+  </JMenu>
 </template>
 
 <script setup lang="ts">
