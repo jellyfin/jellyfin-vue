@@ -1,23 +1,20 @@
 <template>
-  <template v-if="isSupported">
-    <JSlot :style="{ 'anchor-name': anchorName }">
-      <slot />
-    </JSlot>
-    <JAnchorContent
-      ref="content"
-      :anchor="anchorName"
-      :position
-      :open
-      :offset
-      :in-place
-      :popover
-      :invoked
-      :transition-props
-      v-bind="$attrs">
-      <slot name="content" />
-    </JAnchorContent>
-  </template>
-  <slot v-else />
+  <JSlot :style="{ 'anchor-name': anchorName }">
+    <slot />
+  </JSlot>
+  <JAnchorContent
+    ref="content"
+    :anchor="anchorName"
+    :position
+    :open
+    :offset
+    :in-place
+    :popover
+    :invoked
+    :transition-props
+    v-bind="$attrs">
+    <slot name="content" />
+  </JAnchorContent>
 </template>
 
 <script setup lang="ts">

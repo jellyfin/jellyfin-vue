@@ -12,7 +12,6 @@
     (a menu that starts at its anchor's start edge, near the viewport's end and bottom).
   -->
   <JTransition
-    v-if="isSupported"
     v-bind="transitionProps"
     :popover="invoked && !inPlace"
     appear
@@ -36,14 +35,6 @@
     </span>
   </JTransition>
 </template>
-
-<script lang="ts">
-/**
- * position-area is the newest feature used here: every engine that supports it also
- * supports anchor-name, position-try-fallbacks and the Popover API
- */
-export const isSupported = CSS.supports('position-area', 'bottom');
-</script>
 
 <script setup lang="ts">
 import { computed, useTemplateRef } from 'vue';
