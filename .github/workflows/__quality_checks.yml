@@ -99,6 +99,12 @@ jobs:
       - name: Install dependencies 📦
         run: corepack pnpm ci
 
+      - name: Stop Docker's new network links from failing the browsers' requests 🌐
+        # Each container Docker starts adds a network link to the runner, which the kernel gives an IPv6 link-local
+        # address: the browsers fail the requests that wait for a connection when an address appears or goes (see
+        # packages/e2e/README.md). Links created from now on get no address.
+        run: sudo sysctl -w net.ipv6.conf.default.addr_gen_mode=1
+
       - name: Install ${{ matrix.browser }} 🌐
         env:
           BROWSER: ${{ matrix.browser }}

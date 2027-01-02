@@ -12,6 +12,11 @@
     },
     "ghcr.io/devcontainers/features/github-cli:1": {}
   },
+  // Docker in Docker adds the network interface of each of its containers to this container's network, where the
+  // browsers of the end-to-end tests run, and the kernel gives each new interface an IPv6 link-local address. Chromium
+  // fails the requests waiting for a connection whenever an address appears or goes, so the containers of one test run
+  // broke the pages of another: new interfaces get no link-local address (the Docker networks here are IPv4 only)
+  "runArgs": ["--sysctl", "net.ipv6.conf.default.addr_gen_mode=1"],
   "forwardPorts": [3000],
   "portsAttributes": {
     "3000": {

@@ -18,6 +18,21 @@ pnpm e2e
 pnpm e2e --project firefox
 ```
 
+### Network links and IPv6 (Linux)
+
+Each container Docker starts adds a network link to the network where the browsers run, and the kernel gives it an IPv6
+link-local address. Chromium fails every request still waiting for a connection with `ERR_NETWORK_CHANGED` when an
+address of the machine appears or goes, and Firefox closes the connections that get no traffic for 5 seconds, so tests
+stall or fail while containers start or stop (for example, another run on the same machine). Links without an address
+are no network change for them, so the setting below is needed:
+
+```sh
+sudo sysctl -w net.ipv6.conf.default.addr_gen_mode=1
+```
+
+It lasts until the machine reboots. The devcontainer and the CI workflow set it already, and the global setup prints
+a warning, without failing the run, when it is 0.
+
 ## Writing a test
 
 A project's tests live in its `tests/e2e` folder and get their fixtures from this package:

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FullConfig } from '@playwright/test';
@@ -9,6 +9,34 @@ import { media } from './media/recipes.ts';
 import { apiContext, completeWizard, pullServerImage, saveRunLogs, startNetworkHost, startServer } from './server/jellyfin.ts';
 import { setUpServer } from './server/prepare.ts';
 import { handOver, type WorkerSetup } from './workers.ts';
+
+/**
+ * Linux setting that decides whether a new network link gets an IPv6 link-local address: 0 (the kernel's default)
+ * gives it one, 1 gives it none.
+ */
+const addrGenModePath = '/proc/sys/net/ipv6/conf/default/addr_gen_mode';
+
+/**
+ * Warns, without failing the run, when new network links get an IPv6 link-local address: Chromium fails the requests
+ * that wait for a connection with `net::ERR_NETWORK_CHANGED` whenever an address of the machine appears or goes, and
+ * Firefox closes the connections idle for 5 seconds, so the containers that Docker starts (from this run or from any
+ * other on the machine) make tests stall.
+ *
+ * @param path - The file with the setting
+ */
+export async function warnAboutNetworkLinks(path = addrGenModePath) {
+  let mode: string | undefined;
+
+  try {
+    mode = (await readFile(path, 'utf8')).trim();
+  } catch {
+    // Not Linux, or the kernel has no IPv6: nothing to warn about
+  }
+
+  if (mode === '0') {
+    console.warn('\nWarning: new network links get an IPv6 link-local address, and browsers fail requests when an address appears or goes (each container Docker starts adds a link), so tests can stall. Run `sudo sysctl -w net.ipv6.conf.default.addr_gen_mode=1` (lasts until reboot). See packages/e2e/README.md.\n');
+  }
+}
 
 /**
  * Starts what the run needs in Docker: it generates the run's media once, with the server's own ffmpeg, into an
@@ -28,6 +56,8 @@ import { handOver, type WorkerSetup } from './workers.ts';
  * interface.
  */
 export default async function globalSetup(config: FullConfig) {
+  await warnAboutNetworkLinks();
+
   const runId = randomUUID();
   const logFolder = join(config.projects[0]?.outputDir ?? 'test-results', 'containers');
   const folder = await mkdtemp(join(tmpdir(), 'jellyfin-vue-e2e-'));
