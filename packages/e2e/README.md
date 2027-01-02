@@ -41,6 +41,15 @@ A project's tests live in its `tests/e2e` folder and get their fixtures from thi
 import { expect, test } from '@jellyfin-vue/e2e/fixtures';
 ```
 
+## Reading an engine's accessibility tree
+
+A test that checks what an engine gives assistive technologies takes the `accessibility` fixture: a blank page and
+`snapshot()`, the tree of the page's document as the engine exposes it, whose nodes `named()` from
+`@jellyfin-vue/e2e/accessibility` finds by their accessible names. Chromium's tree is read through CDP. Firefox's and
+WebKit's trees are only exposed through AT-SPI: the test's browser runs, headed, in a desktop session in Docker that starts
+for the test (`src/accessibility`), and a run with Firefox or WebKit builds that image once and keeps it. The page is for
+minimal pages (`setContent`): the session's browser reaches no server of the run.
+
 ## Media
 
 A test that needs media adds its recipe to `src/media/recipes.ts`: every run generates the files with the server's

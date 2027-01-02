@@ -5,12 +5,13 @@
  */
 import { getContainerRuntimeClient } from 'testcontainers';
 import { getReaperImage } from 'testcontainers/build/reaper/reaper.js';
+import { accessibilityImages } from './accessibility/tree.ts';
 import { pulseImages } from './audio/pulse.ts';
 import { jellyfinImage } from './server/jellyfin.ts';
 
 const docker = (await getContainerRuntimeClient()).container.dockerode;
 
-for (const image of [...pulseImages, jellyfinImage, getReaperImage()]) {
+for (const image of [...pulseImages, ...await accessibilityImages(), jellyfinImage, getReaperImage()]) {
   try {
     await docker.getImage(image).remove();
     console.log(`Removed the image ${image}`);

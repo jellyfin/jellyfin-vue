@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./accessibility": "./src/accessibility/tree.ts",
     "./fixtures": "./src/fixtures.ts",
     "./global-setup": "./src/global-setup.ts",
     "./media": "./src/media/recipes.ts",

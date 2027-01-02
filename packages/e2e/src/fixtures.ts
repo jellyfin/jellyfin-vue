@@ -2,6 +2,7 @@ import { test as base, type APIRequestContext, type Page } from '@playwright/tes
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models/base-item-dto.js';
 import type { VirtualFolderInfo } from '@jellyfin/sdk/lib/generated-client/models/virtual-folder-info.js';
 import type { StartedTestContainer } from 'testcontainers';
+import { atSpiSnapshot, cdpSnapshot, readsThroughAtSpi, startAccessibilitySession, type AccessibleNode } from './accessibility/tree.ts';
 import { signIn } from './app/session.ts';
 import { containerPath, fetchItems } from './media/generate.ts';
 import { libraries, media, type LibraryKey, type MediaCase, type MediaId } from './media/recipes.ts';
@@ -10,6 +11,17 @@ import { apiContext, containerLog, startServerIn, type Server } from './server/j
 import { setUpServer } from './server/prepare.ts';
 import { createUser, type User } from './server/users.ts';
 import { runSetup, workerSetup } from './workers.ts';
+
+/**
+ * A page whose accessibility tree a test reads, as the engine gives it to assistive technologies
+ */
+export interface AccessibilityPage {
+  page: Page;
+  /** The platform API that gives the tree: CDP in Chromium, AT-SPI in Firefox and WebKit */
+  api: 'AT-SPI' | 'CDP';
+  /** The tree of the page's document; undefined while the engine has not exposed it yet */
+  snapshot: () => Promise<AccessibleNode | undefined>;
+}
 
 interface Admin {
   api: APIRequestContext;
@@ -48,6 +60,13 @@ interface TestFixtures {
    * PulseAudio server. A user's machine has an audio server, and so does the browser of this page.
    */
   audio: Page;
+  /**
+   * A blank page whose engine accessibility tree the test reads. In Chromium, a page of the worker's browser, read through
+   * CDP. In Firefox and WebKit, whose trees only AT-SPI exposes, the page of a headed browser of the test's own, launched
+   * by Playwright's server in a desktop session in Docker that starts for the test and is removed after it. For minimal
+   * pages (`setContent`): the session's browser reaches no server of the run.
+   */
+  accessibility: AccessibilityPage;
 }
 
 /**
@@ -134,6 +153,38 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     }
 
     await browser.close();
+  },
+  accessibility: async ({ playwright, browser, browserName, locale }, use, testInfo) => {
+    if (!readsThroughAtSpi(browserName)) {
+      const context = await browser.newContext({ locale });
+      const page = await context.newPage();
+      const cdp = await context.newCDPSession(page);
+
+      await use({ page, api: 'CDP', snapshot: async () => await cdpSnapshot(cdp) });
+      await context.close();
+
+      return;
+    }
+
+    const { runId } = runSetup();
+    const { testServerHost } = workerSetup(testInfo.parallelIndex);
+
+    if (!testServerHost.accessibilityEndpoint) {
+      throw new Error('The worker\'s network publishes no accessibility session: the global setup builds its image when the run has a Firefox or WebKit project');
+    }
+
+    const session = await startAccessibilitySession(runId, testServerHost.containerId);
+    const sessionBrowser = await playwright[browserName].connect(testServerHost.accessibilityEndpoint, { launchOptions: { headless: false } });
+    const page = await (await sessionBrowser.newContext({ locale })).newPage();
+
+    await use({ page, api: 'AT-SPI', snapshot: async () => await atSpiSnapshot(session) });
+    await sessionBrowser.close();
+
+    if (testInfo.status !== testInfo.expectedStatus) {
+      await testInfo.attach(`accessibility session ${session.getId().slice(0, 12)}`, { body: await containerLog(session.getId()), contentType: 'text/plain' });
+    }
+
+    await session.stop();
   },
   ownServer: async ({}, use, testInfo) => {
     const { runId, archive } = runSetup();

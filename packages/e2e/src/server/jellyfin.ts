@@ -143,32 +143,41 @@ class ServerAnswers implements WaitStrategy {
 }
 
 /**
- * A container of the run that only holds a network, for the servers a worker starts while pages exist: it publishes
- * the server's port, and a server started in its network answers there
+ * A container of the run that only holds a network, for the containers a worker starts while pages exist (a test's own
+ * server, a test's accessibility session): it publishes their ports, and a container started in its network answers there
  */
 export interface NetworkHost {
   containerId: string;
   /** The address at which a server started in its network answers */
   serverUrl: string;
+  /** The address of Playwright's server of an accessibility session started in its network, when the run has the image */
+  accessibilityEndpoint?: string;
 }
 
 /**
- * Starts a container that holds a network for the servers a worker starts while pages exist: the server's image,
- * sleeping, publishing the server's port. Only while no page of the run exists (the global setup; see there why)
+ * Starts a container that holds a network for the containers a worker starts while pages exist: the server's image,
+ * sleeping, publishing the server's port and, when given, the port of an accessibility session's server. Only while no
+ * page of the run exists (the global setup; see there why)
  * @param runId - The run that owns the container
+ * @param accessibilityPort - The port of Playwright's server in an accessibility session, when the run has the image
  */
-export async function startNetworkHost(runId: string): Promise<NetworkHost> {
+export async function startNetworkHost(runId: string, accessibilityPort?: number): Promise<NetworkHost> {
   const port = await exposedPort();
   const container = await new GenericContainer(jellyfinImage)
     .withEntrypoint(['sleep'])
     .withCommand(['infinity'])
-    .withExposedPorts(port)
+    .withExposedPorts(port, ...(accessibilityPort === undefined ? [] : [accessibilityPort]))
     .withLabels({ [runLabel]: runId })
     .withWaitStrategy(Wait.forSuccessfulCommand('true'))
     .withStartupTimeout(hangGuardMs)
     .start();
+  const host: NetworkHost = { containerId: container.getId(), serverUrl: `http://${container.getHost()}:${container.getMappedPort(port)}` };
 
-  return { containerId: container.getId(), serverUrl: `http://${container.getHost()}:${container.getMappedPort(port)}` };
+  if (accessibilityPort !== undefined) {
+    host.accessibilityEndpoint = `ws://${container.getHost()}:${container.getMappedPort(accessibilityPort)}/`;
+  }
+
+  return host;
 }
 
 /**
