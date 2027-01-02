@@ -13,7 +13,8 @@ export interface User {
 /**
  * Creates a user of its own for a test: what the server remembers per user and item (resume points, favourites,
  * played state, the tracks last chosen) and what it tells a user's sessions never reach another test. An
- * administrator by default, with every library. Users are not removed: their server is removed at the end of the run
+ * administrator by default, with every library. Users are not removed: their server is removed at the end of the run. They are hidden, so the public users list
+ * the sign-in page requests stays empty however many a run creates
  * @param api - The administrator's API
  */
 export async function createUser(api: APIRequestContext, policy: Partial<UserPolicy> = {}): Promise<User> {
@@ -26,7 +27,7 @@ export async function createUser(api: APIRequestContext, policy: Partial<UserPol
   }
 
   await succeeded(api.post(`/Users/${created.Id}/Policy`, {
-    data: { ...created.Policy, IsAdministrator: true, EnableAllFolders: true, ...policy }
+    data: { ...created.Policy, IsAdministrator: true, EnableAllFolders: true, IsHidden: true, ...policy }
   }));
 
   return { id: created.Id, name, password };
