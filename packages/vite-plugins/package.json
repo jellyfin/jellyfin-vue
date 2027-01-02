@@ -13,6 +13,6 @@
     "@jellyfin-vue/configs": "workspace:*",
     "find-up-simple": "catalog:development",
     "pretty-bytes": "7.2.0",
-    "sonda": "0.14.0"
+    "sonda": "0.15.0"
   }
 }
