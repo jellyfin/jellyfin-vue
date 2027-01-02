@@ -277,13 +277,36 @@ export async function completeWizard(url: string) {
 }
 
 /**
- * What a container wrote to its output, for the report of a run that failed
+ * Bytes of the header that precedes each chunk of a container's output: its stream, then the chunk's length
+ */
+const frameHeaderSize = 8;
+
+/**
+ * What a container wrote to its output, for the report of a run that failed. Docker frames the output of containers
+ * without a terminal (an 8-byte header per chunk, with its stream and length), so it is demultiplexed into plain text
  */
 export async function containerLog(containerId: string) {
   const client = await getContainerRuntimeClient();
-  const log = await client.container.dockerode.getContainer(containerId).logs({ stdout: true, stderr: true, timestamps: true });
+  const container = client.container.dockerode.getContainer(containerId);
+  const [log, info] = await Promise.all([
+    container.logs({ stdout: true, stderr: true, timestamps: true }),
+    container.inspect()
+  ]);
 
-  return log.toString('utf8');
+  if (info.Config.Tty) {
+    return log.toString('utf8');
+  }
+
+  const frames: Buffer[] = [];
+
+  for (let offset = 0; offset + frameHeaderSize <= log.length;) {
+    const end = offset + frameHeaderSize + log.readUInt32BE(offset + 4);
+
+    frames.push(log.subarray(offset + frameHeaderSize, end));
+    offset = end;
+  }
+
+  return Buffer.concat(frames).toString('utf8');
 }
 
 /**
