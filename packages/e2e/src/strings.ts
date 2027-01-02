@@ -26,12 +26,18 @@ await translator.init({
 });
 
 /**
+ * The translator without the app's key typing, which the frontend's type declarations apply to every import of this file:
+ * the keys given here are checked at run time, with `exists`
+ */
+const translate = translator.t.bind(translator) as unknown as (key: string, values: Record<string, string | number>) => string;
+
+/**
  * A string of the app, as the user reads it, with its values put in
  */
-export function t(key: string, values?: Record<string, string | number>) {
+export function t(key: string, values?: Record<string, string | number>): string {
   if (!translator.exists(key)) {
     throw new Error(`The app has no string "${key}"`);
   }
 
-  return translator.t(key, { ...values });
+  return translate(key, { ...values });
 }

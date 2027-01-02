@@ -73,7 +73,12 @@ interface TestFixtures {
  * Finds the item of a media case among a server's items
  */
 function findItem(items: BaseItemDto[], id: MediaId) {
-  const mediaCase: MediaCase = media[id];
+  const mediaCase: MediaCase | undefined = media[id];
+
+  if (!mediaCase) {
+    throw new Error(`There is no recipe for the media case ${id}`);
+  }
+
   const path = containerPath(mediaCase, mediaCase.files[0]!);
   const item = items.find(candidate => candidate.MediaSources?.some(source => source.Path === path));
 
