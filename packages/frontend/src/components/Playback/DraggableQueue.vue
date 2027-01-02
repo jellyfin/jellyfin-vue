@@ -32,11 +32,18 @@
             <LikeButton
               v-hide="isPlaying(index)"
               :item="item" />
-            <ItemMenu
+            <!--
+              ItemMenu has several root nodes, so Vue would ignore a directive on it: the directive goes on a wrapper that
+              doesn't take part in the layout.
+            -->
+            <span
               v-hide="isPlaying(index)"
-              :item="item"
-              :context-target="rows.get(getKey(item))"
-              queue />
+              class="uno-contents">
+              <ItemMenu
+                :item="item"
+                :context-target="rows.get(getKey(item))"
+                queue />
+            </span>
           </template>
         </VListItem>
       </JHover>
