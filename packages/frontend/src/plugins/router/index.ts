@@ -61,10 +61,17 @@ router.back = () => {
  * Re-run the middleware pipeline when the user logs out or state is cleared,
  * no additional logic is here so we can keep the the login middleware
  * is the only source of truth.
+ *
+ * It watches the values the guards read, not the user and server objects: the auth plugin replaces
+ * those with fresh copies of the same data whenever it refreshes them (at every start), and a forced
+ * re-run of the current route that overlaps a pending navigation cancels it.
  */
 watch([
-  remote.auth.currentUser,
-  remote.auth.currentServer
+  remote.auth.currentUserId,
+  () => remote.auth.currentUser.value?.Policy?.IsAdministrator,
+  () => remote.auth.currentServer.value?.Id,
+  () => remote.auth.currentServer.value?.StartupWizardCompleted,
+  remote.auth.addedServers
 ], () => {
   void router.replace({
     ...router.currentRoute.value,
